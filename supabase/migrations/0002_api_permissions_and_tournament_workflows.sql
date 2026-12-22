@@ -124,6 +124,31 @@ where not exists (
   select 1 from public.rulesets where rules_version = 'custom-1'
 );
 
+-- A player assigned to a match may see both submitted team snapshots for that
+-- match after pairings are published. Unrelated players cannot inspect them.
+drop policy if exists "match snapshots readable by participants or organizer" on public.match_team_snapshots;
+create policy "match snapshots readable by match participants or organizer"
+on public.match_team_snapshots for select
+using (
+  exists (
+    select 1
+    from public.match_participants viewer_mp
+    join public.tournament_entries viewer_entry on viewer_entry.id = viewer_mp.entry_id
+    where viewer_mp.match_id = match_team_snapshots.match_id
+      and viewer_entry.user_id = (select auth.uid())
+  )
+  or exists (
+    select 1
+    from public.matches m
+    join public.tournament_rounds r on r.id = m.round_id
+    join public.tournament_stages s on s.id = r.stage_id
+    join public.tournaments t on t.id = s.tournament_id
+    where m.id = match_team_snapshots.match_id
+      and t.organizer_id = (select auth.uid())
+  )
+  or public.has_role('admin')
+);
+
 -- Create the next round through a trusted operation; clients have no direct INSERT grant
 -- on tournament_rounds and cannot skip an unfinished round.
 create or replace function public.create_tournament_round(
