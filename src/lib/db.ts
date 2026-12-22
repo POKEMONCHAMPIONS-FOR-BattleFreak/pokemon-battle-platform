@@ -64,6 +64,7 @@ export type TournamentEntry = {
   submitted_team_snapshot: TeamData;
   participation_status: string;
   seed: number | null;
+  registered_at: string;
   [key: string]: unknown;
 };
 
