@@ -299,6 +299,7 @@ export async function createNextRound(tournamentId:string,stageId:string) {
   } else {
     let entrants=activeEntries.slice();
     let seedRanks=new Map<string,number>(standings.map(x=>[x.entry_id,x.rank||9999]));
+    let progressionWinners:string[]|null=null;
 
     if(rounds.length) {
       const previousRound=lastRound!;
@@ -334,7 +335,8 @@ export async function createNextRound(tournamentId:string,stageId:string) {
         winners.push(winner);
       }
       if(winners.length<2) throw new Error('淘汰賽已經產生冠軍，無須再建立下一輪。');
-      entrants=activeEntries.filter(entry=>winners.includes(entry.id));
+      progressionWinners=winners;
+      entrants=winners.map(id=>activeEntries.find(entry=>entry.id===id)).filter((entry):entry is TournamentEntry=>Boolean(entry));
       seedRanks=new Map(winners.map((id,index)=>[id,index+1]));
     } else {
       const priorStage=stages.filter(x=>x.stage_order<stage.stage_order).sort((a,b)=>b.stage_order-a.stage_order)[0];
@@ -366,7 +368,15 @@ export async function createNextRound(tournamentId:string,stageId:string) {
       (seedRanks.get(a.id)??a.seed??999999)-(seedRanks.get(b.id)??b.seed??999999)
       || a.registered_at.localeCompare(b.registered_at)
     );
-    const pairs=generateEliminationPairings(sorted.map(entry=>entry.id));
+    const pairs=progressionWinners
+      ? entrants.reduce<{entryA:string;entryB:string|null;bye:boolean}[]>((acc,entry,index)=>{
+          if(index%2===0) {
+            const opponent=entrants[index+1];
+            acc.push({entryA:entry.id,entryB:opponent?.id??null,bye:!opponent});
+          }
+          return acc;
+        },[])
+      : generateEliminationPairings(sorted.map(entry=>entry.id));
     pairingInput=pairs.map(pair=>({
       entry_a:pair.entryA,
       entry_b:pair.entryB,
