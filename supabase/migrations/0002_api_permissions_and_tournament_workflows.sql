@@ -326,6 +326,11 @@ begin
       insert into public.match_participants (match_id, entry_id, side)
       values (v_match_id, v_entry_a, 1), (v_match_id, v_entry_b, 2);
 
+      insert into public.match_team_snapshots (match_id, entry_id, team_data)
+      select v_match_id, e.id, e.submitted_team_snapshot
+      from public.tournament_entries e
+      where e.id in (v_entry_a, v_entry_b);
+
       insert into public.round_pairings (
         round_id, match_id, entry_a, entry_b, pairing_status, pairing_order,
         pairing_source, override_reason, override_by
