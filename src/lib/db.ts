@@ -201,20 +201,25 @@ export async function loadTournamentBundle(tournamentId:string) {
 
 export async function registerForTournament(tournamentId:string,userId:string,teamVersionId:string) {
   const db=getDb();
-  const {data:version,error:ve}=await db.from('team_versions').select('*').eq('id',teamVersionId).single();
-  if(ve) throw new Error(explainDbError(ve));
-  const {data:team,error:te}=await db.from('teams').select('id,owner_id,name').eq('id',(version as TeamVersion).team_id).single();
-  if(te) throw new Error(explainDbError(te));
-  if((team as {owner_id:string}).owner_id!==userId) throw new Error('只能使用自己擁有的隊伍報名。');
-  const snapshot=(version as TeamVersion).team_data;
+  const {data:version,error:versionError}=await db.from('team_versions').select('team_id,team_data').eq('id',teamVersionId).single();
+  if(versionError) throw new Error(explainDbError(versionError));
+  const {data:team,error:teamError}=await db.from('teams').select('owner_id').eq('id',version.team_id).single();
+  if(teamError) throw new Error(explainDbError(teamError));
+  if(team.owner_id!==userId) throw new Error('只能使用自己擁有的隊伍報名。');
+
+  const snapshot=version.team_data as TeamData;
   const errors=validateTeam(snapshot);
   if(errors.length) throw new Error('隊伍尚未通過基本檢查：'+errors.join('；'));
-  if(snapshot.pokemon.filter(p=>p.species.trim()).length!==6) throw new Error('報名隊伍必須填滿六個寶可夢欄位。');
-  const {error}=await db.from('tournament_entries').insert({
-    tournament_id:tournamentId,user_id:userId,team_version_id:teamVersionId,
-    submitted_team_snapshot:snapshot,participation_status:'active',
+  if(snapshot.pokemon.filter(p=>p.species.trim()).length!==6) {
+    throw new Error('報名隊伍必須填滿六個寶可夢欄位。');
+  }
+
+  const {data,error}=await db.rpc('register_tournament_entry',{
+    p_tournament_id:tournamentId,
+    p_team_version_id:teamVersionId,
   });
   if(error) throw new Error(explainDbError(error));
+  return data as string;
 }
 
 export async function createNextRound(tournamentId:string,stageId:string) {
