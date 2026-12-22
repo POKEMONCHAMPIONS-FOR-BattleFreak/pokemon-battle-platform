@@ -6,6 +6,8 @@
 
 begin;
 
+alter table public.round_pairings add column if not exists pairing_order integer;
+
 grant usage on schema public to anon, authenticated;
 
 -- Public reference catalogue. RLS controls which rows are visible.
@@ -213,6 +215,7 @@ declare
   v_entry_b uuid;
   v_match_id uuid;
   v_match_number integer := 0;
+  v_order integer := 0;
   v_count integer := 0;
   v_actor uuid := auth.uid();
   v_override boolean := false;
@@ -281,6 +284,7 @@ begin
     v_status := coalesce(nullif(v_pairing->>'pairing_status',''), 'paired')::public.pairing_status;
     v_entry_a := nullif(v_pairing->>'entry_a', '')::uuid;
     v_entry_b := nullif(v_pairing->>'entry_b', '')::uuid;
+    v_order := v_order + 1;
 
     if v_status = 'paired' then
       if v_entry_a is null or v_entry_b is null or v_entry_a = v_entry_b then
@@ -296,11 +300,11 @@ begin
       values (v_match_id, v_entry_a, 1), (v_match_id, v_entry_b, 2);
 
       insert into public.round_pairings (
-        round_id, match_id, entry_a, entry_b, pairing_status,
+        round_id, match_id, entry_a, entry_b, pairing_status, pairing_order,
         pairing_source, override_reason, override_by
       )
       values (
-        p_round_id, v_match_id, v_entry_a, v_entry_b, 'paired',
+        p_round_id, v_match_id, v_entry_a, v_entry_b, 'paired', v_order,
         case when coalesce(p_override_reason,'') <> '' then 'admin_override' else 'system' end,
         nullif(p_override_reason,''), case when coalesce(p_override_reason,'') <> '' then v_actor else null end
       );
@@ -309,11 +313,11 @@ begin
         raise exception 'A bye requires exactly one player';
       end if;
       insert into public.round_pairings (
-        round_id, entry_a, entry_b, pairing_status,
+        round_id, entry_a, entry_b, pairing_status, pairing_order,
         pairing_source, override_reason, override_by
       )
       values (
-        p_round_id, v_entry_a, v_entry_b, 'bye',
+        p_round_id, v_entry_a, v_entry_b, 'bye', v_order,
         case when coalesce(p_override_reason,'') <> '' then 'admin_override' else 'system' end,
         nullif(p_override_reason,''), case when coalesce(p_override_reason,'') <> '' then v_actor else null end
       );
@@ -415,6 +419,11 @@ declare
   v_match public.matches%rowtype;
   v_tournament_id uuid;
   v_stage_id uuid;
+  v_round_id uuid;
+  v_round_number smallint;
+  v_swiss_rounds smallint;
+  v_stage_type public.stage_type;
+  v_format public.tournament_format;
   v_organizer_id uuid;
   v_actor uuid := auth.uid();
 begin
@@ -434,8 +443,10 @@ begin
   end if;
 
   select m.* into v_match from public.matches m where m.id = v_report.match_id for update;
-  select t.id, t.organizer_id, s.id
-    into v_tournament_id, v_organizer_id, v_stage_id
+  select t.id, t.organizer_id, s.id, r.id, r.round_number,
+         t.swiss_rounds, s.stage_type, t.format
+    into v_tournament_id, v_organizer_id, v_stage_id, v_round_id,
+         v_round_number, v_swiss_rounds, v_stage_type, v_format
   from public.tournaments t
   join public.tournament_stages s on s.tournament_id = t.id
   join public.tournament_rounds r on r.stage_id = s.id
@@ -471,6 +482,45 @@ begin
     update public.match_reports set status = 'accepted' where id = p_report_id;
     update public.matches set status = 'completed', updated_at = now() where id = v_report.match_id;
     perform public.recalculate_tournament_standings(v_tournament_id, v_stage_id);
+
+    if not exists (
+      select 1 from public.matches m
+      where m.round_id = v_round_id and m.status <> 'completed'
+    ) then
+      update public.tournament_rounds set status = 'completed', completed_at = now()
+      where id = v_round_id;
+
+      insert into public.standings_history
+        (round_id, entry_id, match_points, wins, losses, draws, byes, rank, tiebreakers)
+      select v_round_id, ts.entry_id, ts.match_points, ts.wins, ts.losses,
+             ts.draws, ts.byes, ts.rank,
+             jsonb_build_object('omw_percent', ts.omw_percent, 'oowm_percent', ts.oowm_percent)
+      from public.tournament_standings ts
+      where ts.stage_id = v_stage_id
+      on conflict (round_id, entry_id) do update set
+        match_points = excluded.match_points,
+        wins = excluded.wins,
+        losses = excluded.losses,
+        draws = excluded.draws,
+        byes = excluded.byes,
+        rank = excluded.rank,
+        tiebreakers = excluded.tiebreakers,
+        captured_at = now();
+
+      if v_stage_type = 'swiss'
+         and (v_swiss_rounds is null or v_round_number >= v_swiss_rounds) then
+        update public.tournament_stages set status = 'completed' where id = v_stage_id;
+        if v_format = 'swiss' then
+          update public.tournaments set status = 'completed', updated_at = now()
+          where id = v_tournament_id;
+        end if;
+      elsif v_stage_type = 'single_elimination'
+         and (select count(*) from public.matches m where m.round_id = v_round_id) = 1 then
+        update public.tournament_stages set status = 'completed' where id = v_stage_id;
+        update public.tournaments set status = 'completed', updated_at = now()
+        where id = v_tournament_id;
+      end if;
+    end if;
   else
     update public.match_reports set status = 'rejected' where id = p_report_id;
     update public.matches set status = 'disputed', updated_at = now() where id = v_report.match_id;
