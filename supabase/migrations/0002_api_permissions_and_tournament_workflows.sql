@@ -208,13 +208,13 @@ declare
   v_tournament_id uuid;
   v_organizer_id uuid;
   v_stage_order smallint;
-  v_stage_type public.stage_type;
-  v_format public.tournament_format;
+  v_stage_type text;
+  v_format text;
   v_swiss_rounds smallint;
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
 
-  select t.id, t.organizer_id, s.stage_order, s.stage_type, t.format, t.swiss_rounds
+  select t.id, t.organizer_id, s.stage_order, s.stage_type::text, t.format::text, t.swiss_rounds
     into v_tournament_id, v_organizer_id, v_stage_order, v_stage_type, v_format, v_swiss_rounds
   from public.tournament_stages s
   join public.tournaments t on t.id = s.tournament_id
