@@ -368,7 +368,7 @@ declare
   v_round_status text;
   v_stage_type text;
   v_round_number smallint;
-  v_format public.tournament_format;
+  v_format text;
   v_best_of smallint;
   v_pairing jsonb;
   v_status text;
