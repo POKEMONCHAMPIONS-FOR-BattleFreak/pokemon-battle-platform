@@ -3,17 +3,31 @@ import type { ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 
-type SignUpResult = { confirmationRequired: boolean };
-
 type AuthContextValue = {
   user: User | null;
   loading: boolean;
-  signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, displayName: string) => Promise<SignUpResult>;
+  signIn: (username: string, password: string) => Promise<void>;
+  signUp: (username: string, password: string) => Promise<{ confirmationRequired: boolean }>;
   signOut: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+const USERNAME_PATTERN = /^[a-z0-9_]{3,24}$/;
+const INTERNAL_AUTH_DOMAIN = 'accounts.pokemon-battle-platform.invalid';
+
+function normalizeUsername(value: string) {
+  const username = value.trim().toLowerCase();
+  if (!USERNAME_PATTERN.test(username)) {
+    throw new Error('選手 ID 必須為 3～24 個英文字母、數字或底線。');
+  }
+  return username;
+}
+
+// Supabase Auth password sign-in uses email or phone. This private, non-deliverable
+// alias lets the product expose an ID/password form without collecting email addresses.
+function usernameToAuthEmail(value: string) {
+  return `${normalizeUsername(value)}@${INTERNAL_AUTH_DOMAIN}`;
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -26,7 +40,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let active = true;
-
     supabase.auth.getSession().then(({ data, error }) => {
       if (!active) return;
       if (!error) setUser(data.session?.user ?? null);
@@ -44,20 +57,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  async function signIn(email: string, password: string) {
+  async function signIn(username: string, password: string) {
     if (!supabase) throw new Error('尚未設定 Supabase 連線資訊。');
+    const email = usernameToAuthEmail(username);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
   }
 
-  async function signUp(email: string, password: string, displayName: string) {
+  async function signUp(username: string, password: string) {
     if (!supabase) throw new Error('尚未設定 Supabase 連線資訊。');
+    const normalizedUsername = normalizeUsername(username);
+    const email = usernameToAuthEmail(normalizedUsername);
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
-        data: { display_name: displayName.trim() },
-        emailRedirectTo: window.location.origin,
+        data: {
+          username: normalizedUsername,
+          display_name: normalizedUsername,
+        },
       },
     });
     if (error) throw error;
