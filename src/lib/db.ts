@@ -218,64 +218,167 @@ export async function registerForTournament(tournamentId:string,userId:string,te
 
 export async function createNextRound(tournamentId:string,stageId:string) {
   const db=getDb();
-  const [{data:tournament,error:te},{data:stage,error:se},{data:entries,error:ee},{data:rounds,error:re},{data:standings,error:ste}] = await Promise.all([
+  const [tournamentResult,stageResult,entriesResult,roundsResult,standingsResult,stagesResult]=await Promise.all([
     db.from('tournaments').select('*').eq('id',tournamentId).single(),
     db.from('tournament_stages').select('*').eq('id',stageId).single(),
-    db.from('tournament_entries').select('*').eq('tournament_id',tournamentId).eq('participation_status','active'),
+    db.from('tournament_entries').select('*').eq('tournament_id',tournamentId).eq('participation_status','active').order('registered_at'),
     db.from('tournament_rounds').select('*').eq('stage_id',stageId).order('round_number'),
     db.from('tournament_standings').select('*').eq('stage_id',stageId).order('rank'),
+    db.from('tournament_stages').select('*').eq('tournament_id',tournamentId).order('stage_order'),
   ]);
-  for(const e of [te,se,ee,re,ste]) if(e) throw new Error(explainDbError(e));
-  const t=tournament as TournamentRecord;
-  const s=stage as {id:string;stage_type:string;config:Record<string,unknown>};
-  const activeEntries=(entries||[]) as TournamentEntry[];
+  for(const result of [tournamentResult,stageResult,entriesResult,roundsResult,standingsResult,stagesResult]) {
+    if(result.error) throw new Error(explainDbError(result.error));
+  }
+
+  const tournament=tournamentResult.data as TournamentRecord;
+  const stage=stageResult.data as {id:string;stage_order:number;stage_type:'swiss'|'single_elimination';config:Record<string,unknown>};
+  const activeEntries=(entriesResult.data||[]) as TournamentEntry[];
+  const rounds=roundsResult.data||[];
+  const standings=(standingsResult.data||[]) as {entry_id:string;match_points:number;rank:number}[];
+  const stages=(stagesResult.data||[]) as {id:string;stage_order:number;stage_type:string;status:string}[];
+
   if(activeEntries.length<2) throw new Error('至少需要兩位有效報名者才能開始配對。');
-  const currentRounds=rounds||[];
-  const nextNumber=currentRounds.length+1;
-  if(s.stage_type==='swiss' && t.swiss_rounds && nextNumber>t.swiss_rounds) throw new Error('已達瑞士輪設定的總輪數。');
-  if(currentRounds.length && currentRounds[currentRounds.length-1].status!=='completed') throw new Error('上一輪尚未完成，不能建立下一輪。');
-  const {data:newRound,error:roundError}=await db.from('tournament_rounds').insert({stage_id:stageId,round_number:nextNumber,status:'pending'}).select('*').single();
-  if(roundError) throw new Error(explainDbError(roundError));
+  if(stage.stage_type==='swiss' && tournament.swiss_rounds && rounds.length>=tournament.swiss_rounds) {
+    throw new Error('已達瑞士輪設定的總輪數。');
+  }
+
+  let roundId:string;
+  const lastRound=rounds[rounds.length-1] as {id:string;status:string;round_number:number}|undefined;
+  if(lastRound && lastRound.status!=='completed') {
+    if(lastRound.status!=='pending') throw new Error('上一輪尚未完成，不能建立下一輪。');
+    const {data:existingPairings,error:existingError}=await db
+      .from('round_pairings').select('id').eq('round_id',lastRound.id).limit(1);
+    if(existingError) throw new Error(explainDbError(existingError));
+    if(existingPairings?.length) throw new Error('上一輪已經有配對資料，請先重新整理賽事頁。');
+    roundId=lastRound.id;
+  } else {
+    const nextNumber=(lastRound?.round_number??0)+1;
+    const {data:newRound,error:roundError}=await db.rpc('create_tournament_round',{
+      p_stage_id:stageId,
+      p_round_number:nextNumber,
+    });
+    if(roundError) throw new Error(explainDbError(roundError));
+    roundId=String(newRound);
+  }
 
   let pairingInput:{entry_a:string|null;entry_b:string|null;pairing_status:'paired'|'bye'}[];
-  if(s.stage_type==='swiss') {
-    const scoreMap=new Map<string,number>((standings||[]).map((x:{entry_id:string;match_points:number})=>[x.entry_id,x.match_points]));
+
+  if(stage.stage_type==='swiss') {
+    const scoreMap=new Map<string,number>(standings.map(x=>[x.entry_id,x.match_points]));
     const previousPairs=new Set<string>();
-    if(currentRounds.length) {
-      const roundIds=currentRounds.map((r:{id:string})=>r.id);
-      const {data:previous,error:pe}=await db.from('round_pairings').select('entry_a,entry_b,pairing_status').in('round_id',roundIds);
-      if(pe) throw new Error(explainDbError(pe));
-      for(const p of previous||[]) if((p as {pairing_status:string}).pairing_status==='paired') {
-        const x=p as {entry_a:string;entry_b:string};
-        previousPairs.add([x.entry_a,x.entry_b].sort().join(':'));
+    const previousByes=new Set<string>();
+    if(rounds.length) {
+      const roundIds=rounds.map((r:{id:string})=>r.id);
+      const {data:previous,error:previousError}=await db
+        .from('round_pairings')
+        .select('entry_a,entry_b,pairing_status')
+        .in('round_id',roundIds);
+      if(previousError) throw new Error(explainDbError(previousError));
+      for(const pairing of previous||[]) {
+        const row=pairing as {entry_a:string|null;entry_b:string|null;pairing_status:string};
+        if(row.pairing_status==='paired' && row.entry_a && row.entry_b) {
+          previousPairs.add([row.entry_a,row.entry_b].sort().join(':'));
+        }
+        if(row.pairing_status==='bye') {
+          const byePlayer=row.entry_a||row.entry_b;
+          if(byePlayer) previousByes.add(byePlayer);
+        }
       }
     }
-    const pairs=generateSwissPairings(activeEntries.map(e=>({id:e.id,points:scoreMap.get(e.id)||0})),previousPairs);
-    pairingInput=pairs.map(p=>({entry_a:p.entryA,entry_b:p.entryB,pairing_status:p.bye?'bye':'paired'}));
+    const pairs=generateSwissPairings(
+      activeEntries.map(entry=>({id:entry.id,points:scoreMap.get(entry.id)||0})),
+      previousPairs,
+      previousByes,
+    );
+    pairingInput=pairs.map(pair=>({
+      entry_a:pair.entryA,
+      entry_b:pair.entryB,
+      pairing_status:pair.bye?'bye':'paired',
+    }));
   } else {
-    const byRank=new Map<string,number>((standings||[]).map((x:{entry_id:string;rank:number})=>[x.entry_id,x.rank]));
-    const sorted=activeEntries.slice().sort((a,b)=>(byRank.get(a.id)??a.seed??9999)-(byRank.get(b.id)??b.seed??9999));
-    if(currentRounds.length) {
-      const previousRound=currentRounds[currentRounds.length-1];
-      const {data:matches,error:me}=await db.from('matches').select('id,match_number').eq('round_id',previousRound.id).order('match_number');
-      if(me) throw new Error(explainDbError(me));
-      const winners:string[]=[];
-      for(const match of matches||[]) {
-        const {data:result,error:resultError}=await db.from('match_results').select('winner_entry_id').eq('match_id',(match as {id:string}).id).maybeSingle();
+    let entrants=activeEntries.slice();
+    let seedRanks=new Map<string,number>(standings.map(x=>[x.entry_id,x.rank||9999]));
+
+    if(rounds.length) {
+      const previousRound=lastRound!;
+      const {data:previousPairings,error:pairingError}=await db
+        .from('round_pairings')
+        .select('match_id,entry_a,entry_b,pairing_status,pairing_order')
+        .eq('round_id',previousRound.id)
+        .order('pairing_order',{ascending:true});
+      if(pairingError) throw new Error(explainDbError(pairingError));
+      const pairRows=(previousPairings||[]) as {
+        match_id:string|null;entry_a:string|null;entry_b:string|null;
+        pairing_status:string;pairing_order:number|null;
+      }[];
+      const matchIds=pairRows.map(x=>x.match_id).filter(Boolean) as string[];
+      const resultMap=new Map<string,string|null>();
+      if(matchIds.length) {
+        const {data:matchResults,error:resultError}=await db
+          .from('match_results').select('match_id,winner_entry_id').in('match_id',matchIds);
         if(resultError) throw new Error(explainDbError(resultError));
-        if((result as {winner_entry_id:string}|null)?.winner_entry_id) winners.push((result as {winner_entry_id:string}).winner_entry_id);
+        for(const result of matchResults||[]) resultMap.set(result.match_id,result.winner_entry_id);
       }
-      pairingInput=generateEliminationPairings(winners).map(p=>({entry_a:p.entryA,entry_b:p.entryB,pairing_status:p.bye?'bye':'paired'}));
+      const winners:string[]=[];
+      for(const pairing of pairRows) {
+        if(pairing.pairing_status==='bye') {
+          const byeWinner=pairing.entry_a||pairing.entry_b;
+          if(byeWinner) winners.push(byeWinner);
+          continue;
+        }
+        if(!pairing.match_id) throw new Error('上一輪有配對資料缺少比賽編號，請聯絡管理員。');
+        if(!resultMap.has(pairing.match_id)) throw new Error('上一輪仍有未確認的賽果，不能晉級下一輪。');
+        const winner=resultMap.get(pairing.match_id);
+        if(!winner) throw new Error('淘汰賽每場比賽都必須有勝方，不能以平手晉級。');
+        winners.push(winner);
+      }
+      if(winners.length<2) throw new Error('淘汰賽已經產生冠軍，無須再建立下一輪。');
+      entrants=activeEntries.filter(entry=>winners.includes(entry.id));
+      seedRanks=new Map(winners.map((id,index)=>[id,index+1]));
     } else {
-      pairingInput=generateEliminationPairings(sorted.map(e=>e.id)).map(p=>({entry_a:p.entryA,entry_b:p.entryB,pairing_status:p.bye?'bye':'paired'}));
+      const priorStage=stages.filter(x=>x.stage_order<stage.stage_order).sort((a,b)=>b.stage_order-a.stage_order)[0];
+      if(tournament.format==='swiss_then_single_elimination') {
+        if(!priorStage || priorStage.stage_type!=='swiss' || priorStage.status!=='completed') {
+          throw new Error('瑞士輪必須先全部完成，才能建立淘汰賽。');
+        }
+        const cut=tournament.playoff_cut||8;
+        const {data:qualifiers,error:qualifierError}=await db
+          .from('tournament_standings')
+          .select('entry_id,rank')
+          .eq('stage_id',priorStage.id)
+          .order('rank',{ascending:true})
+          .limit(cut);
+        if(qualifierError) throw new Error(explainDbError(qualifierError));
+        const qualified=(qualifiers||[]) as {entry_id:string;rank:number}[];
+        const qualifiedIds=new Set(qualified.map(x=>x.entry_id));
+        entrants=activeEntries.filter(entry=>qualifiedIds.has(entry.id));
+        seedRanks=new Map(qualified.map(x=>[x.entry_id,x.rank]));
+        if(entrants.length<2) throw new Error('符合晉級條件的選手不足兩位。');
+      } else {
+        entrants=activeEntries.slice().sort((a,b)=>
+          (a.seed??999999)-(b.seed??999999) || a.registered_at.localeCompare(b.registered_at)
+        );
+      }
     }
+
+    const sorted=entrants.slice().sort((a,b)=>
+      (seedRanks.get(a.id)??a.seed??999999)-(seedRanks.get(b.id)??b.seed??999999)
+      || a.registered_at.localeCompare(b.registered_at)
+    );
+    const pairs=generateEliminationPairings(sorted.map(entry=>entry.id));
+    pairingInput=pairs.map(pair=>({
+      entry_a:pair.entryA,
+      entry_b:pair.entryB,
+      pairing_status:pair.bye?'bye':'paired',
+    }));
   }
 
   const {error:publishError}=await db.rpc('publish_round_pairings',{
-    p_round_id:(newRound as {id:string}).id,p_pairings:pairingInput,
+    p_round_id:roundId,
+    p_pairings:pairingInput,
   });
   if(publishError) throw new Error(explainDbError(publishError));
-  return newRound;
+  return {id:roundId,round_number:(lastRound?.round_number??0)+1};
 }
 
 export async function reportMatchResult(matchId:string,winnerEntryId:string|null,scoreA:number,scoreB:number,note:string) {
