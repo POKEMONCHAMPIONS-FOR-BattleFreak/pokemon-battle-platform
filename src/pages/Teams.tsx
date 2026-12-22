@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Copy, Download, Plus, Save, Trash2, Upload } from 'lucide-react';
+import { Plus, Save, Trash2, Upload } from 'lucide-react';
 import { useAuth } from '../components/AuthProvider';
 import { emptyPokemonSet, explainDbError, getDb, loadTeams, saveTeam, type PokemonSet, type TeamData } from '../lib/db';
 import { parseShowdownTeam } from '../lib/showdown';
