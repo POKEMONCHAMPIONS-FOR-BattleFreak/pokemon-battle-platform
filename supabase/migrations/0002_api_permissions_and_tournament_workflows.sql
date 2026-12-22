@@ -602,12 +602,12 @@ declare
   v_match public.matches%rowtype;
   v_tournament_id uuid;
   v_stage_id uuid;
-  v_stage_type public.stage_type;
+  v_stage_type text;
   v_organizer_id uuid;
   v_round_id uuid;
   v_round_number smallint;
   v_swiss_rounds smallint;
-  v_tournament_format public.tournament_format;
+  v_tournament_format text;
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
 
