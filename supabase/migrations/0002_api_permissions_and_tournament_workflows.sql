@@ -217,6 +217,7 @@ declare
   v_match_number integer := 0;
   v_order integer := 0;
   v_count integer := 0;
+  v_best_of smallint := 3;
   v_actor uuid := auth.uid();
   v_override boolean := false;
 begin
@@ -224,8 +225,8 @@ begin
     raise exception 'Authentication required';
   end if;
 
-  select t.id, t.organizer_id, r.status
-    into v_tournament_id, v_organizer_id, v_round_status
+  select t.id, t.organizer_id, r.status, t.best_of
+    into v_tournament_id, v_organizer_id, v_round_status, v_best_of
   from public.tournament_rounds r
   join public.tournament_stages s on s.id = r.stage_id
   join public.tournaments t on t.id = s.tournament_id
@@ -279,6 +280,21 @@ begin
     raise exception 'A player appears in more than one pairing';
   end if;
 
+  if (
+    select count(*)
+    from jsonb_array_elements(p_pairings) p
+    cross join lateral (
+      values (nullif(p->>'entry_a', '')::uuid),
+             (nullif(p->>'entry_b', '')::uuid)
+    ) v(entry_id)
+    where v.entry_id is not null
+  ) <> (
+    select count(*) from public.tournament_entries e
+    where e.tournament_id = v_tournament_id and e.participation_status = 'active'
+  ) then
+    raise exception 'Every active player must appear exactly once in the published pairings';
+  end if;
+
   for v_pairing in select value from jsonb_array_elements(p_pairings)
   loop
     v_status := coalesce(nullif(v_pairing->>'pairing_status',''), 'paired')::public.pairing_status;
@@ -292,8 +308,8 @@ begin
       end if;
 
       v_match_number := v_match_number + 1;
-      insert into public.matches (round_id, match_number, status)
-      values (p_round_id, v_match_number, 'pending')
+      insert into public.matches (round_id, match_number, status, best_of)
+      values (p_round_id, v_match_number, 'pending', v_best_of)
       returning id into v_match_id;
 
       insert into public.match_participants (match_id, entry_id, side)
@@ -646,12 +662,157 @@ begin
 end;
 $$;
 
+-- Organizer-only pairing override. It is permitted only before any result/report
+-- has been filed; the whole delete-and-republish transaction rolls back on failure.
+create or replace function public.override_round_pairings(
+  p_round_id uuid,
+  p_pairings jsonb,
+  p_reason text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_tournament_id uuid;
+  v_organizer_id uuid;
+  v_actor uuid := auth.uid();
+begin
+  if v_actor is null then
+    raise exception 'Authentication required';
+  end if;
+  if coalesce(trim(p_reason),'') = '' then
+    raise exception 'An override reason is required';
+  end if;
+
+  select t.id, t.organizer_id
+    into v_tournament_id, v_organizer_id
+  from public.tournament_rounds r
+  join public.tournament_stages s on s.id = r.stage_id
+  join public.tournaments t on t.id = s.tournament_id
+  where r.id = p_round_id
+  for update of r;
+
+  if v_tournament_id is null then
+    raise exception 'Round not found';
+  end if;
+  if v_actor <> v_organizer_id and not public.has_role('judge') and not public.has_role('admin') then
+    raise exception 'Only the organizer, judge, or admin may override pairings';
+  end if;
+  if exists (
+    select 1
+    from public.matches m
+    left join public.match_results mr on mr.match_id = m.id
+    left join public.match_reports rep on rep.match_id = m.id
+    where m.round_id = p_round_id
+      and (mr.id is not null or rep.id is not null)
+  ) then
+    raise exception 'Pairings cannot be changed after a result report has been submitted';
+  end if;
+
+  delete from public.matches where round_id = p_round_id;
+  delete from public.round_pairings where round_id = p_round_id;
+  update public.tournament_rounds
+  set status = 'pending', pairings_published_at = null
+  where id = p_round_id;
+
+  return public.publish_round_pairings(p_round_id, p_pairings, trim(p_reason));
+end;
+$;
+
+-- Withdraw/disqualify an entry. A reason is mandatory and unfinished current-round
+-- matches must be resolved first. The change is audited and affects future pairings.
+create or replace function public.set_tournament_entry_status(
+  p_entry_id uuid,
+  p_new_status public.participation_status,
+  p_reason text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_entry public.tournament_entries%rowtype;
+  v_tournament public.tournaments%rowtype;
+  v_actor uuid := auth.uid();
+  v_stage record;
+begin
+  if v_actor is null then
+    raise exception 'Authentication required';
+  end if;
+  if p_new_status not in ('withdrawn','disqualified') then
+    raise exception 'Only withdrawn or disqualified status is allowed';
+  end if;
+  if coalesce(trim(p_reason),'') = '' then
+    raise exception 'A reason is required';
+  end if;
+
+  select * into v_entry
+  from public.tournament_entries
+  where id = p_entry_id
+  for update;
+  if v_entry.id is null then
+    raise exception 'Tournament entry not found';
+  end if;
+
+  select * into v_tournament from public.tournaments where id = v_entry.tournament_id;
+  if v_actor <> v_tournament.organizer_id and not public.has_role('judge') and not public.has_role('admin') then
+    raise exception 'Only the organizer, judge, or admin may change entry status';
+  end if;
+  if v_entry.participation_status <> 'active' then
+    raise exception 'This entry is no longer active';
+  end if;
+  if exists (
+    select 1
+    from public.match_participants mp
+    join public.matches m on m.id = mp.match_id
+    join public.tournament_rounds r on r.id = m.round_id
+    join public.tournament_stages s on s.id = r.stage_id
+    where mp.entry_id = p_entry_id
+      and s.tournament_id = v_entry.tournament_id
+      and m.status <> 'completed'
+  ) then
+    raise exception 'Resolve the player’s current round match before withdrawing or disqualifying';
+  end if;
+
+  update public.tournament_entries
+  set participation_status = p_new_status,
+      status_reason = trim(p_reason),
+      withdrawn_at = case when p_new_status = 'withdrawn' then now() else withdrawn_at end,
+      disqualified_at = case when p_new_status = 'disqualified' then now() else disqualified_at end
+  where id = p_entry_id;
+
+  for v_stage in
+    select id from public.tournament_stages where tournament_id = v_entry.tournament_id
+  loop
+    perform public.recalculate_tournament_standings(v_entry.tournament_id, v_stage.id);
+  end loop;
+
+  insert into public.tournament_audit_logs
+    (tournament_id, actor_id, action, target_type, target_id, reason, before_data, after_data)
+  values (
+    v_entry.tournament_id, v_actor,
+    case when p_new_status = 'withdrawn' then 'withdraw_entry' else 'disqualify_entry' end,
+    'tournament_entry', p_entry_id, trim(p_reason),
+    jsonb_build_object('participation_status', v_entry.participation_status),
+    jsonb_build_object('participation_status', p_new_status)
+  );
+
+  return jsonb_build_object('entry_id', p_entry_id, 'status', p_new_status);
+end;
+$;
+
 -- Do not expose the internal standings writer to anonymous callers.
 revoke all on function public.recalculate_tournament_standings(uuid, uuid) from public, anon;
 grant execute on function public.create_tournament_round(uuid, smallint) to authenticated;
+grant execute on function public.override_round_pairings(uuid, jsonb, text) to authenticated;
+grant execute on function public.set_tournament_entry_status(uuid, public.participation_status, text) to authenticated;
 grant execute on function public.publish_round_pairings(uuid, jsonb, text) to authenticated;
 grant execute on function public.report_match_result(uuid, uuid, smallint, smallint, text) to authenticated;
 grant execute on function public.resolve_match_report(uuid, boolean, text) to authenticated;
 grant execute on function public.recalculate_tournament_standings(uuid, uuid) to authenticated;
 
+notify pgrst, 'reload schema';
 commit;
