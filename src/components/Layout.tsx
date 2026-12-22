@@ -15,7 +15,7 @@ const navItems = [
 export function Layout({ children }: { children: ReactNode }) {
   const { user, loading, signOut } = useAuth();
   const [authOpen, setAuthOpen] = useState(false);
-  const displayName = user?.user_metadata?.display_name || user?.email || '選手';
+  const displayName = user?.user_metadata?.username || user?.user_metadata?.display_name || '選手';
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
