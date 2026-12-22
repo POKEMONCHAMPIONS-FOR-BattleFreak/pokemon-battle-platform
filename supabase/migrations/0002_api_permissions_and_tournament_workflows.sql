@@ -134,13 +134,14 @@ declare
   v_organizer_id uuid;
   v_stage_order smallint;
   v_stage_type public.stage_type;
+  v_tournament_format public.tournament_format;
   v_swiss_rounds smallint;
 begin
   if auth.uid() is null then
     raise exception 'Authentication required';
   end if;
-  select t.id, t.organizer_id, s.stage_order, s.stage_type, t.swiss_rounds
-    into v_tournament_id, v_organizer_id, v_stage_order, v_stage_type, v_swiss_rounds
+  select t.id, t.organizer_id, s.stage_order, s.stage_type, t.swiss_rounds, t.format
+    into v_tournament_id, v_organizer_id, v_stage_order, v_stage_type, v_swiss_rounds, v_tournament_format
   from public.tournament_stages s
   join public.tournaments t on t.id = s.tournament_id
   where s.id = p_stage_id;
@@ -187,6 +188,8 @@ begin
 
   update public.tournament_stages set status = 'ongoing'
   where id = p_stage_id and status = 'pending';
+  update public.tournaments set status = 'ongoing', updated_at = now()
+  where id = v_tournament_id and status in ('registration','check_in');
 
   return v_round_id;
 end;
@@ -218,6 +221,9 @@ declare
   v_order integer := 0;
   v_count integer := 0;
   v_best_of smallint := 3;
+  v_stage_type public.stage_type;
+  v_round_number smallint;
+  v_tournament_format public.tournament_format;
   v_actor uuid := auth.uid();
   v_override boolean := false;
 begin
@@ -225,8 +231,8 @@ begin
     raise exception 'Authentication required';
   end if;
 
-  select t.id, t.organizer_id, r.status, t.best_of
-    into v_tournament_id, v_organizer_id, v_round_status, v_best_of
+  select t.id, t.organizer_id, r.status, t.best_of, s.stage_type, r.round_number, t.format
+    into v_tournament_id, v_organizer_id, v_round_status, v_best_of, v_stage_type, v_round_number, v_tournament_format
   from public.tournament_rounds r
   join public.tournament_stages s on s.id = r.stage_id
   join public.tournaments t on t.id = s.tournament_id
@@ -280,19 +286,24 @@ begin
     raise exception 'A player appears in more than one pairing';
   end if;
 
-  if (
-    select count(*)
-    from jsonb_array_elements(p_pairings) p
-    cross join lateral (
-      values (nullif(p->>'entry_a', '')::uuid),
-             (nullif(p->>'entry_b', '')::uuid)
-    ) v(entry_id)
-    where v.entry_id is not null
-  ) <> (
-    select count(*) from public.tournament_entries e
-    where e.tournament_id = v_tournament_id and e.participation_status = 'active'
-  ) then
-    raise exception 'Every active player must appear exactly once in the published pairings';
+  -- Swiss and a first-round single-elimination bracket must include all eligible players.
+  -- Later elimination rounds intentionally contain only players who advanced.
+  if v_stage_type = 'swiss'
+     or (v_stage_type = 'single_elimination' and v_round_number = 1 and v_tournament_format = 'single_elimination') then
+    if (
+      select count(*)
+      from jsonb_array_elements(p_pairings) p
+      cross join lateral (
+        values (nullif(p->>'entry_a', '')::uuid),
+               (nullif(p->>'entry_b', '')::uuid)
+      ) v(entry_id)
+      where v.entry_id is not null
+    ) <> (
+      select count(*) from public.tournament_entries e
+      where e.tournament_id = v_tournament_id and e.participation_status = 'active'
+    ) then
+      raise exception 'Every eligible player must appear exactly once in the published pairings';
+    end if;
   end if;
 
   for v_pairing in select value from jsonb_array_elements(p_pairings)
@@ -582,6 +593,13 @@ begin
   select win_points, draw_points, loss_points
     into v_win_points, v_draw_points, v_loss_points
   from public.tournaments where id = p_tournament_id;
+
+  delete from public.tournament_standings ts
+  using public.tournament_entries e
+  where ts.stage_id = p_stage_id
+    and ts.entry_id = e.id
+    and e.tournament_id = p_tournament_id
+    and e.participation_status <> 'active';
 
   with entry_results as (
     select
