@@ -1,0 +1,188 @@
+import { useEffect, useState } from 'react';
+import { CalendarDays, ChevronLeft, ClipboardCheck, Flag, Plus, RefreshCw, Swords, Trophy, Users } from 'lucide-react';
+import { useAuth } from '../components/AuthProvider';
+import { createNextRound, createTournament, explainDbError, getDb, loadRulesets, loadTeams, loadTournamentBundle, loadTournaments, registerForTournament, reportMatchResult, resolveMatchReport, type TeamVersion, type TournamentRecord } from '../lib/db';
+
+type Detail = Awaited<ReturnType<typeof loadTournamentBundle>>;
+type Round = {id:string;round_number:number;status:string;stage_id:string};
+type Pairing = {id:string;round_id:string;match_id:string|null;entry_a:string|null;entry_b:string|null;pairing_status:string};
+type Report = {id:string;match_id:string;reported_by:string;reported_winner_entry_id:string|null;reported_score_a:number|null;reported_score_b:number|null;report_note:string|null;status:string};
+const formatName:Record<string,string>={single_elimination:'單淘汰',swiss:'瑞士輪',swiss_then_single_elimination:'瑞士輪＋淘汰賽'};
+const statusName:Record<string,string>={draft:'草稿',registration:'報名中',check_in:'報到中',ongoing:'進行中',completed:'已結束',cancelled:'已取消',archived:'已封存'};
+
+export function Tournaments() {
+  const {user}=useAuth();
+  const [list,setList]=useState<TournamentRecord[]>([]);
+  const [rulesets,setRulesets]=useState<Record<string,unknown>[]>([]);
+  const [teams,setTeams]=useState<Awaited<ReturnType<typeof loadTeams>>>([]);
+  const [selected,setSelected]=useState<string|null>(null);
+  const [bundle,setBundle]=useState<Detail|null>(null);
+  const [rounds,setRounds]=useState<Round[]>([]);
+  const [pairings,setPairings]=useState<Pairing[]>([]);
+  const [results,setResults]=useState<Record<string,Record<string,unknown>>>({});
+  const [profiles,setProfiles]=useState<Record<string,string>>({});
+  const [reports,setReports]=useState<Report[]>([]);
+  const [createOpen,setCreateOpen]=useState(false);
+  const [name,setName]=useState('');
+  const [description,setDescription]=useState('');
+  const [rulesetId,setRulesetId]=useState('');
+  const [format,setFormat]=useState<TournamentRecord['format']>('swiss');
+  const [startsAt,setStartsAt]=useState('');
+  const [registrationClosesAt,setRegistrationClosesAt]=useState('');
+  const [capacity,setCapacity]=useState('32');
+  const [swissRounds,setSwissRounds]=useState('5');
+  const [playoffCut,setPlayoffCut]=useState('8');
+  const [bestOf,setBestOf]=useState('3');
+  const [teamVersionId,setTeamVersionId]=useState('');
+  const [reportTarget,setReportTarget]=useState<Pairing|null>(null);
+  const [winnerId,setWinnerId]=useState('');
+  const [scoreA,setScoreA]=useState('2');
+  const [scoreB,setScoreB]=useState('0');
+  const [reportNote,setReportNote]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [notice,setNotice]=useState('');
+
+  async function refreshList() {
+    const values=await Promise.all([loadTournaments(),loadRulesets()]);
+    setList(values[0]);setRulesets(values[1] as Record<string,unknown>[]);
+    const active=(values[1] as Record<string,unknown>[]).find(x=>x.is_active);
+    if(active&&!rulesetId)setRulesetId(String(active.id));
+  }
+  async function refreshDetail(id:string) {
+    const data=await loadTournamentBundle(id);setBundle(data);
+    const stageIds=data.stages.map((s:{id:string})=>s.id);
+    if(!stageIds.length){setRounds([]);setPairings([]);return;}
+    const {data:r,error:re}=await getDb().from('tournament_rounds').select('*').in('stage_id',stageIds).order('round_number');
+    if(re)throw new Error(explainDbError(re));
+    const roundRows=(r||[]) as Round[];setRounds(roundRows);
+    if(!roundRows.length){setPairings([]);setResults({});setReports([]);return;}
+    const roundIds=roundRows.map(x=>x.id);
+    const {data:p,error:pe}=await getDb().from('round_pairings').select('*').in('round_id',roundIds);
+    if(pe)throw new Error(explainDbError(pe));
+    const pairingRows=(p||[]) as Pairing[];setPairings(pairingRows);
+    const matchIds=pairingRows.map(x=>x.match_id).filter(Boolean) as string[];
+    if(matchIds.length){
+      const values=await Promise.all([
+        getDb().from('match_results').select('*').in('match_id',matchIds),
+        getDb().from('match_reports').select('*').in('match_id',matchIds).eq('status','pending'),
+      ]);
+      if(values[0].error)throw new Error(explainDbError(values[0].error));
+      if(values[1].error)throw new Error(explainDbError(values[1].error));
+      const resultMap:Record<string,Record<string,unknown>>={};
+      for(const result of values[0].data||[])resultMap[String(result.match_id)]=result as Record<string,unknown>;
+      setResults(resultMap);setReports((values[1].data||[]) as Report[]);
+    }else{setResults({});setReports([]);}
+    const userIds=[...new Set(data.entries.map(e=>e.user_id))];
+    if(userIds.length){
+      const {data:people,error:profileError}=await getDb().from('profiles').select('id,username,display_name').in('id',userIds);
+      if(profileError)throw new Error(explainDbError(profileError));
+      setProfiles(Object.fromEntries((people||[]).map((x:Record<string,unknown>)=>[String(x.id),String(x.username||x.display_name||'選手')])));
+    }else setProfiles({});
+  }
+
+  useEffect(()=>{refreshList().catch(e=>setError(e.message));},[]);
+  useEffect(()=>{if(user)loadTeams(user.id).then(setTeams).catch(e=>setError(e.message));},[user?.id]);
+  useEffect(()=>{if(selected)refreshDetail(selected).catch(e=>setError(e.message));},[selected]);
+
+  const entryById=new Map(bundle?.entries.map(e=>[e.id,e])||[]);
+  const myEntry=bundle?.entries.find(e=>e.user_id===user?.id);
+  const isOrganizer=!!(bundle&&user&&bundle.tournament.organizer_id===user.id);
+  const myTeams=teams.flatMap(x=>x.latest?[{teamName:x.team.name,version:x.latest}]:[]);
+  const currentRoundCount=rounds.length;
+
+  async function handleCreate() {
+    if(!user)return;
+    if(!name.trim()){setError('請輸入賽事名稱。');return;}
+    if(!rulesetId){setError('目前沒有可用規則集。先執行專案提供的資料庫修補 SQL。');return;}
+    setBusy(true);setError('');setNotice('');
+    try{
+      const t=await createTournament(user.id,{
+        name,description,rulesetId,format,startsAt,registrationClosesAt,
+        capacity:capacity?Number(capacity):null,swissRounds:Number(swissRounds),playoffCut:Number(playoffCut),bestOf:Number(bestOf),
+      });
+      await refreshList();setSelected(t.id);setCreateOpen(false);setNotice('賽事已建立，報名已開放。');
+    }catch(e){setError(e instanceof Error?e.message:'建立賽事失敗。');}
+    finally{setBusy(false);}
+  }
+  async function handleRegister() {
+    if(!user||!selected||!teamVersionId)return;
+    setBusy(true);setError('');setNotice('');
+    try{await registerForTournament(selected,user.id,teamVersionId);await refreshDetail(selected);setNotice('報名成功，隊伍快照已提交。');}
+    catch(e){setError(e instanceof Error?e.message:'報名失敗。');}
+    finally{setBusy(false);}
+  }
+  async function handleStartRound(stageId:string) {
+    if(!selected)return;
+    setBusy(true);setError('');setNotice('');
+    try{await createNextRound(selected,stageId);await refreshDetail(selected);setNotice('新一輪配對已發布。');}
+    catch(e){setError(e instanceof Error?e.message:'配對建立失敗。');}
+    finally{setBusy(false);}
+  }
+  async function handleReport() {
+    if(!reportTarget?.match_id||!selected)return;
+    setBusy(true);setError('');
+    try{
+      await reportMatchResult(reportTarget.match_id,winnerId||null,Number(scoreA),Number(scoreB),reportNote);
+      setReportTarget(null);await refreshDetail(selected);setNotice('賽果已提交，等待主辦方／裁判確認。');
+    }catch(e){setError(e instanceof Error?e.message:'賽果提交失敗。');}
+    finally{setBusy(false);}
+  }
+  async function handleResolve(report:Report,accept:boolean) {
+    if(!selected)return;
+    const reason=accept?'主辦方確認賽果':'主辦方駁回賽果';
+    setBusy(true);setError('');
+    try{await resolveMatchReport(report.id,accept,reason);await refreshDetail(selected);setNotice(accept?'賽果已確認並更新排名。':'賽果已駁回。');}
+    catch(e){setError(e instanceof Error?e.message:'處理賽果失敗。');}
+    finally{setBusy(false);}
+  }
+  function entryLabel(id:string|null) {
+    if(!id)return 'BYE';
+    const e=entryById.get(id);
+    if(!e)return id.slice(0,8);
+    return profiles[e.user_id]||id.slice(0,8);
+  }
+
+  if(selected&&bundle) {
+    const tournament=bundle.tournament;
+    return <div className="space-y-6">
+      <button onClick={()=>{setSelected(null);setBundle(null);setNotice('');}} className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white"><ChevronLeft size={17}/> 返回賽事列表</button>
+      <section className="rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900 to-cyan-950/50 p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-semibold tracking-[0.2em] text-cyan-300">{formatName[tournament.format]}</p><h1 className="mt-2 text-3xl font-black">{tournament.name}</h1><p className="mt-2 max-w-2xl text-sm leading-7 text-slate-400">{tournament.description||'尚未新增賽事說明。'}</p></div><span className="rounded-lg border border-cyan-300/20 bg-cyan-300/10 px-3 py-2 text-sm text-cyan-200">{statusName[tournament.status]||tournament.status}</span></div>
+        <div className="mt-5 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-slate-950/50 p-3"><Users size={17} className="text-cyan-300"/><div className="mt-2 text-2xl font-bold">{bundle.entries.length}</div><div className="text-xs text-slate-500">報名選手</div></div><div className="rounded-xl bg-slate-950/50 p-3"><Swords size={17} className="text-cyan-300"/><div className="mt-2 text-2xl font-bold">{currentRoundCount}</div><div className="text-xs text-slate-500">已建立輪次</div></div><div className="rounded-xl bg-slate-950/50 p-3"><Trophy size={17} className="text-cyan-300"/><div className="mt-2 text-2xl font-bold">{bundle.standings[0]?.rank??'—'}</div><div className="text-xs text-slate-500">目前第一名排名</div></div></div>
+      </section>
+      {error&&<p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-200">{error}</p>}
+      {notice&&<p role="status" className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm text-emerald-200">{notice}</p>}
+
+      {!myEntry&&user&&tournament.status==='registration'&&<section className="rounded-2xl border border-cyan-300/20 bg-slate-900 p-5"><h2 className="font-bold">參加這場賽事</h2><p className="mt-1 text-sm text-slate-400">選擇一支已保存且填滿六隻寶可夢的隊伍，報名時會保存隊伍快照。</p><div className="mt-3 flex flex-wrap gap-2"><select value={teamVersionId} onChange={e=>setTeamVersionId(e.target.value)} className="min-w-64 rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-sm text-white"><option value="">選擇隊伍</option>{myTeams.map(x=><option key={x.version.id} value={x.version.id}>{x.teamName} · v{x.version.version}</option>)}</select><button onClick={handleRegister} disabled={busy||!teamVersionId} className="rounded-lg bg-cyan-300 px-4 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-50">確認報名</button></div></section>}
+
+      {bundle.stages.map((stage:Record<string,unknown>)=>{
+        const stageRounds=rounds.filter(r=>r.stage_id===stage.id);
+        const latest=stageRounds[stageRounds.length-1];
+        return <section key={String(stage.id)} className="rounded-2xl border border-white/10 bg-slate-900 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs text-cyan-300">STAGE {String(stage.stage_order)}</p><h2 className="mt-1 text-xl font-bold">{String(stage.name)}</h2></div>{isOrganizer&&tournament.status!=='completed'&&<button onClick={()=>handleStartRound(String(stage.id))} disabled={busy||!!(latest&&latest.status!=='completed')} className="inline-flex items-center gap-2 rounded-lg bg-cyan-300 px-3 py-2 text-sm font-bold text-slate-950 disabled:opacity-50"><Plus size={15}/>{latest?'建立下一輪':'建立第一輪'}</button>}</div>
+          {!stageRounds.length?<p className="mt-4 text-sm text-slate-500">尚未建立輪次。</p>:stageRounds.map(round=><div key={round.id} className="mt-4 rounded-xl border border-white/10 bg-slate-950/60 p-4"><div className="flex items-center justify-between"><h3 className="font-semibold">第 {round.round_number} 輪</h3><span className="text-xs text-slate-500">{round.status}</span></div><div className="mt-3 space-y-2">{pairings.filter(p=>p.round_id===round.id).map(pair=>{
+            const result=pair.match_id?results[pair.match_id]:undefined;
+            return <div key={pair.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/5 bg-slate-900 px-3 py-3"><div className="flex items-center gap-2 text-sm"><span className="max-w-36 truncate font-semibold">{entryLabel(pair.entry_a)}</span><span className="text-xs text-slate-600">VS</span><span className="max-w-36 truncate font-semibold">{entryLabel(pair.entry_b)}</span>{pair.pairing_status==='bye'&&<span className="rounded bg-amber-300/10 px-2 py-1 text-xs text-amber-200">BYE</span>}</div><div className="flex items-center gap-3">{result?<span className="text-xs text-emerald-300">已確認 · {String(result.score_entry_a??'')}-{String(result.score_entry_b??'')}</span>:pair.match_id&&<span className="text-xs text-slate-500">待回報</span>}{pair.match_id&&!result&&myEntry&&<button onClick={()=>{setReportTarget(pair);setWinnerId(pair.entry_a||'');}} className="rounded border border-white/15 px-2.5 py-1.5 text-xs hover:border-cyan-300">回報賽果</button>}</div></div>;
+          })}</div></div>)}
+        </section>;
+      })}
+
+      {reportTarget&&<section className="rounded-2xl border border-cyan-300/20 bg-slate-900 p-5"><h2 className="font-bold">回報對戰結果</h2><div className="mt-3 grid gap-3 sm:grid-cols-4"><label className="text-sm text-slate-400 sm:col-span-2">勝方<select value={winnerId} onChange={e=>setWinnerId(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"><option value="">平手／無勝方</option><option value={reportTarget.entry_a||''}>{entryLabel(reportTarget.entry_a)}</option><option value={reportTarget.entry_b||''}>{entryLabel(reportTarget.entry_b)}</option></select></label><label className="text-sm text-slate-400">A 方比分<input type="number" min={0} value={scoreA} onChange={e=>setScoreA(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label><label className="text-sm text-slate-400">B 方比分<input type="number" min={0} value={scoreB} onChange={e=>setScoreB(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label></div><input value={reportNote} onChange={e=>setReportNote(e.target.value)} placeholder="備註（選填）" className="mt-3 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-sm text-white"/><div className="mt-3 flex gap-2"><button onClick={handleReport} disabled={busy} className="rounded-lg bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950">提交結果</button><button onClick={()=>setReportTarget(null)} className="rounded-lg border border-white/15 px-4 py-2 text-sm">取消</button></div></section>}
+
+      {isOrganizer&&reports.length>0&&<section className="rounded-2xl border border-amber-300/20 bg-slate-900 p-5"><div className="flex items-center gap-2"><ClipboardCheck size={18} className="text-amber-200"/><h2 className="font-bold">待確認賽果</h2><span className="rounded-full bg-amber-300/10 px-2 py-0.5 text-xs text-amber-200">{reports.length}</span></div><div className="mt-3 space-y-2">{reports.map(r=><div key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 p-3"><div className="text-sm"><div className="font-semibold">回報比分 {r.reported_score_a??'—'} : {r.reported_score_b??'—'}</div><div className="mt-1 text-xs text-slate-500">{r.report_note||'無備註'} · Match {r.match_id.slice(0,8)}</div></div><div className="flex gap-2"><button onClick={()=>handleResolve(r,false)} disabled={busy} className="rounded-lg border border-rose-300/30 px-3 py-2 text-xs text-rose-200">駁回</button><button onClick={()=>handleResolve(r,true)} disabled={busy} className="rounded-lg bg-emerald-300 px-3 py-2 text-xs font-bold text-slate-950">確認</button></div></div>)}</div></section>}
+
+      <section className="rounded-2xl border border-white/10 bg-slate-900 p-5"><h2 className="font-bold">參賽選手與排名</h2>{bundle.standings.length?<div className="mt-3 overflow-x-auto"><table className="w-full min-w-[540px] text-left text-sm"><thead className="text-xs text-slate-500"><tr><th className="p-2">名次</th><th className="p-2">選手</th><th className="p-2">積分</th><th className="p-2">勝／敗／平</th><th className="p-2">OMW</th></tr></thead><tbody>{bundle.standings.map((s:Record<string,unknown>)=>{const e=entryById.get(String(s.entry_id));return <tr key={String(s.id)} className="border-t border-white/5"><td className="p-2 font-bold text-cyan-200">{String(s.rank??'—')}</td><td className="p-2">{e?profiles[e.user_id]||e.user_id.slice(0,8):'—'}</td><td className="p-2 font-semibold">{String(s.match_points??0)}</td><td className="p-2 text-slate-400">{String(s.wins??0)} / {String(s.losses??0)} / {String(s.draws??0)}</td><td className="p-2 text-slate-400">{s.omw_percent===null?'—':String(s.omw_percent)}</td></tr>})}</tbody></table></div>:<p className="mt-3 text-sm text-slate-500">排名將於賽果確認後自動更新。</p>}</section>
+    </div>;
+  }
+
+  return <div className="space-y-6">
+    <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-semibold tracking-[0.2em] text-cyan-300">TOURNAMENTS</p><h1 className="mt-2 text-3xl font-black">賽事中心</h1><p className="mt-2 text-sm text-slate-400">建立賽事、報名、產生配對並管理賽果。</p></div>{user&&<button onClick={()=>setCreateOpen(v=>!v)} className="inline-flex items-center gap-2 rounded-lg bg-cyan-300 px-4 py-2.5 text-sm font-bold text-slate-950"><Plus size={16}/> 建立賽事</button>}</div>
+    {error&&<p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-200">{error}</p>}
+    {notice&&<p role="status" className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm text-emerald-200">{notice}</p>}
+    {createOpen&&<section className="rounded-2xl border border-cyan-300/20 bg-slate-900 p-5"><h2 className="text-xl font-bold">建立新賽事</h2><div className="mt-4 grid gap-3 md:grid-cols-2"><label className="text-sm text-slate-400">賽事名稱<input value={name} onChange={e=>setName(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label><label className="text-sm text-slate-400">規則集<select value={rulesetId} onChange={e=>setRulesetId(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"><option value="">選擇規則集</option>{rulesets.map(r=><option key={String(r.id)} value={String(r.id)}>{String(r.name)}{r.is_active?'（啟用）':''}</option>)}</select></label><label className="text-sm text-slate-400">賽制<select value={format} onChange={e=>setFormat(e.target.value as TournamentRecord['format'])} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"><option value="swiss">瑞士輪</option><option value="single_elimination">單淘汰</option><option value="swiss_then_single_elimination">瑞士輪＋淘汰賽</option></select></label><label className="text-sm text-slate-400">賽事開始<input type="datetime-local" value={startsAt} onChange={e=>setStartsAt(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label><label className="text-sm text-slate-400">報名截止<input type="datetime-local" value={registrationClosesAt} onChange={e=>setRegistrationClosesAt(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label><label className="text-sm text-slate-400">報名人數上限<input type="number" min={2} value={capacity} onChange={e=>setCapacity(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label>{format!=='single_elimination'&&<label className="text-sm text-slate-400">瑞士輪輪數<input type="number" min={1} max={20} value={swissRounds} onChange={e=>setSwissRounds(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label>}{format==='swiss_then_single_elimination'&&<label className="text-sm text-slate-400">晉級淘汰賽人數<select value={playoffCut} onChange={e=>setPlayoffCut(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"><option value="4">4</option><option value="8">8</option><option value="16">16</option><option value="32">32</option><option value="64">64</option></select></label>}<label className="text-sm text-slate-400">對戰制<select value={bestOf} onChange={e=>setBestOf(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"><option value="1">BO1</option><option value="3">BO3</option><option value="5">BO5</option></select></label><label className="text-sm text-slate-400 md:col-span-2">賽事說明<textarea rows={3} value={description} onChange={e=>setDescription(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label></div><div className="mt-4 flex justify-end gap-2"><button onClick={()=>setCreateOpen(false)} className="rounded-lg border border-white/15 px-4 py-2 text-sm">取消</button><button onClick={handleCreate} disabled={busy} className="rounded-lg bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950 disabled:opacity-50">{busy?'建立中…':'建立並開放報名'}</button></div></section>}
+    <div className="grid gap-4 md:grid-cols-2">{list.map(t=><button key={t.id} onClick={()=>{setSelected(t.id);setError('');setNotice('');}} className="rounded-2xl border border-white/10 bg-slate-900 p-5 text-left transition hover:border-cyan-300/50"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold text-cyan-300">{formatName[t.format]||t.format}</p><h2 className="mt-2 text-xl font-bold">{t.name}</h2></div><span className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs text-slate-400">{statusName[t.status]||t.status}</span></div><p className="mt-3 text-sm leading-6 text-slate-400">{t.description||'尚未新增賽事說明。'}</p><div className="mt-4 flex flex-wrap gap-4 text-xs text-slate-500"><span className="inline-flex items-center gap-1"><CalendarDays size={14}/>{t.starts_at?new Date(t.starts_at).toLocaleString('zh-TW'):'時間未設定'}</span><span className="inline-flex items-center gap-1"><Users size={14}/>{t.capacity?'上限 '+t.capacity+' 人':'不限人數'}</span></div></button>)}</div>
+    {!list.length&&<div className="rounded-2xl border border-dashed border-white/15 bg-slate-900/70 p-10 text-center"><Flag className="mx-auto text-slate-600" size={30}/><h2 className="mt-3 font-bold">目前沒有公開賽事</h2><p className="mt-2 text-sm text-slate-400">建立第一場賽事，或稍後再回來查看社群活動。</p></div>}
+    <div className="flex justify-end"><button onClick={()=>refreshList().catch(e=>setError(e.message))} className="inline-flex items-center gap-2 text-xs text-slate-500 hover:text-white"><RefreshCw size={13}/> 重新整理賽事</button></div>
+  </div>;
+}
