@@ -164,7 +164,7 @@ returns uuid
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_actor uuid := auth.uid();
   v_tournament public.tournaments%rowtype;
@@ -1781,7 +1781,7 @@ commit;
 
   return v_entry_id;
 end;
-$;
+$$;
 
 -- Create the next round through a trusted operation; clients have no direct INSERT grant
 -- on tournament_rounds and cannot skip an unfinished round.
