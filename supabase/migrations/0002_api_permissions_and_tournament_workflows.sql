@@ -115,6 +115,81 @@ where not exists (
   select 1 from public.rulesets where rules_version = 'custom-1'
 );
 
+-- Create the next round through a trusted operation; clients have no direct INSERT grant
+-- on tournament_rounds and cannot skip an unfinished round.
+create or replace function public.create_tournament_round(
+  p_stage_id uuid,
+  p_round_number smallint
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_round_id uuid;
+  v_tournament_id uuid;
+  v_organizer_id uuid;
+  v_stage_order smallint;
+  v_stage_type public.stage_type;
+  v_swiss_rounds smallint;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required';
+  end if;
+  select t.id, t.organizer_id, s.stage_order, s.stage_type, t.swiss_rounds
+    into v_tournament_id, v_organizer_id, v_stage_order, v_stage_type, v_swiss_rounds
+  from public.tournament_stages s
+  join public.tournaments t on t.id = s.tournament_id
+  where s.id = p_stage_id;
+
+  if v_tournament_id is null then
+    raise exception 'Tournament stage not found';
+  end if;
+  if v_organizer_id <> auth.uid() and not public.has_role('admin') and not public.has_role('judge') then
+    raise exception 'Only the organizer, judge, or admin may create a round';
+  end if;
+  if p_round_number < 1 then
+    raise exception 'Round number must be positive';
+  end if;
+  if exists (
+    select 1 from public.tournament_rounds
+    where stage_id = p_stage_id and round_number = p_round_number
+  ) then
+    raise exception 'This round already exists';
+  end if;
+  if exists (
+    select 1 from public.tournament_rounds
+    where stage_id = p_stage_id
+      and round_number < p_round_number
+      and status <> 'completed'
+  ) then
+    raise exception 'Complete the previous round before creating another';
+  end if;
+  if v_stage_type = 'swiss' and v_swiss_rounds is not null and p_round_number > v_swiss_rounds then
+    raise exception 'Configured Swiss round count has been reached';
+  end if;
+  if v_stage_type = 'single_elimination' and exists (
+    select 1
+    from public.tournament_stages previous_stage
+    where previous_stage.tournament_id = v_tournament_id
+      and previous_stage.stage_order < v_stage_order
+      and previous_stage.status <> 'completed'
+  ) then
+    raise exception 'The previous tournament stage must be completed first';
+  end if;
+
+  insert into public.tournament_rounds (stage_id, round_number, status)
+  values (p_stage_id, p_round_number, 'pending')
+  returning id into v_round_id;
+
+  update public.tournament_stages set status = 'ongoing'
+  where id = p_stage_id and status = 'pending';
+
+  return v_round_id;
+end;
+$;
+
 -- Publish a complete round. The browser sends only the proposed pairings;
 -- this SECURITY DEFINER function validates organizer authority, tournament
 -- membership, no duplicate player, no self-pairing, and then writes atomically.
@@ -306,7 +381,7 @@ begin
   ) then
     raise exception 'Winner must be one of the two match participants';
   end if;
-  if not exists (select 1 from public.matches m where m.id = p_match_id and m.status in ('pending','disputed')) then
+  if not exists (select 1 from public.matches m where m.id = p_match_id and m.status in ('pending','reported','disputed')) then
     raise exception 'This match is not accepting a new report';
   end if;
 
@@ -453,7 +528,9 @@ begin
     left join public.matches m on m.id = mp.match_id
     left join public.tournament_rounds r on r.id = m.round_id and r.stage_id = p_stage_id
     left join public.match_results mr on mr.match_id = m.id
-    where e.tournament_id = p_tournament_id and e.participation_status = 'active'
+    where e.tournament_id = p_tournament_id
+      and e.participation_status = 'active'
+      and (m.id is null or r.id is not null)
     group by e.id
   ),
   bye_results as (
@@ -466,7 +543,7 @@ begin
   base as (
     select
       er.entry_id, er.wins, er.losses, er.draws, coalesce(br.byes,0) as byes,
-      er.wins * v_win_points + er.draws * v_draw_points + coalesce(br.byes,0) * v_win_points as points,
+      er.wins * v_win_points + er.draws * v_draw_points + er.losses * v_loss_points + coalesce(br.byes,0) * v_win_points as points,
       (er.wins + er.draws * 0.5 + coalesce(br.byes,0))::numeric
         / greatest(er.wins + er.losses + er.draws + coalesce(br.byes,0), 1) as mwr
     from entry_results er
@@ -521,6 +598,7 @@ $$;
 
 -- Do not expose the internal standings writer to anonymous callers.
 revoke all on function public.recalculate_tournament_standings(uuid, uuid) from public, anon;
+grant execute on function public.create_tournament_round(uuid, smallint) to authenticated;
 grant execute on function public.publish_round_pairings(uuid, jsonb, text) to authenticated;
 grant execute on function public.report_match_result(uuid, uuid, smallint, smallint, text) to authenticated;
 grant execute on function public.resolve_match_report(uuid, boolean, text) to authenticated;
