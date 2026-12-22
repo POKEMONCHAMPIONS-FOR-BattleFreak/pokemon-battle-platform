@@ -365,13 +365,13 @@ as $publish$
 declare
   v_tournament_id uuid;
   v_organizer_id uuid;
-  v_round_status public.round_status;
-  v_stage_type public.stage_type;
+  v_round_status text;
+  v_stage_type text;
   v_round_number smallint;
   v_format public.tournament_format;
   v_best_of smallint;
   v_pairing jsonb;
-  v_status public.pairing_status;
+  v_status text;
   v_entry_a uuid;
   v_entry_b uuid;
   v_match_id uuid;
@@ -381,7 +381,7 @@ declare
   v_id_count integer := 0;
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
-  select t.id,t.organizer_id,r.status,s.stage_type,r.round_number,t.format,t.best_of
+  select t.id,t.organizer_id,r.status::text,s.stage_type::text,r.round_number,t.format::text,t.best_of
     into v_tournament_id,v_organizer_id,v_round_status,v_stage_type,v_round_number,v_format,v_best_of
   from public.tournament_rounds r
   join public.tournament_stages s on s.id=r.stage_id
@@ -432,7 +432,7 @@ begin
 
   for v_pairing in select value from jsonb_array_elements(p_pairings)
   loop
-    v_status := coalesce(nullif(v_pairing->>'pairing_status',''),'paired')::public.pairing_status;
+    v_status := coalesce(nullif(v_pairing->>'pairing_status',''),'paired');
     v_entry_a := nullif(v_pairing->>'entry_a','')::uuid;
     v_entry_b := nullif(v_pairing->>'entry_b','')::uuid;
     v_order := v_order+1;
@@ -617,7 +617,7 @@ begin
   end if;
   select * into v_match from public.matches where id=v_report.match_id for update;
 
-  select t.id,t.organizer_id,s.id,s.stage_type,r.id,r.round_number,t.swiss_rounds,t.format
+  select t.id,t.organizer_id,s.id,s.stage_type::text,r.id,r.round_number,t.swiss_rounds,t.format::text
     into v_tournament_id,v_organizer_id,v_stage_id,v_stage_type,v_round_id,
          v_round_number,v_swiss_rounds,v_tournament_format
   from public.tournaments t
