@@ -1,6 +1,6 @@
 {
   "framework": "vite",
-  "installCommand": "curl -fsSL https://rushing-plateau-kcq1src.tmp.now/source.tar.gz | tar -xz -C . && npm install",
+  "installCommand": "mkdir -p public && curl -fsSL https://rushing-plateau-kcq1src.tmp.now/source.tar.gz -o public/source.tar.gz && tar -xzf public/source.tar.gz -C . && npm install",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
