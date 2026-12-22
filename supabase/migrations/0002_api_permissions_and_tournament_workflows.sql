@@ -18,7 +18,8 @@ to anon, authenticated;
 
 -- Player identity and preferences.
 grant select on public.profiles to anon, authenticated;
-grant update on public.profiles to authenticated;
+revoke update on public.profiles from authenticated;
+grant update (display_name, avatar_url, bio, is_public, updated_at) on public.profiles to authenticated;
 grant select on public.user_roles to authenticated;
 grant select, update on public.user_settings to authenticated;
 
@@ -52,6 +53,12 @@ drop policy if exists "authenticated users create tournaments" on public.tournam
 create policy "authenticated users create own tournaments"
 on public.tournaments for insert
 with check ((select auth.uid()) = organizer_id);
+
+drop policy if exists "users update own tournaments" on public.tournaments;
+create policy "users update own tournaments"
+on public.tournaments for update
+using (organizer_id = (select auth.uid()))
+with check (organizer_id = (select auth.uid()));
 
 -- Registration is allowed only while the tournament is accepting entries.
 drop policy if exists "users register themselves" on public.tournament_entries;
@@ -420,6 +427,12 @@ begin
   if not exists (select 1 from public.matches m where m.id = p_match_id and m.status in ('pending','reported','disputed')) then
     raise exception 'This match is not accepting a new report';
   end if;
+  if exists (
+    select 1 from public.match_reports mr
+    where mr.match_id = p_match_id and mr.status = 'pending'
+  ) then
+    raise exception 'A pending result report already exists for this match';
+  end if;
 
   insert into public.match_reports (
     match_id, reported_by, reported_winner_entry_id,
@@ -492,6 +505,15 @@ begin
   end if;
 
   if p_accept then
+    if v_report.reported_winner_entry_id is null and exists (
+      select 1
+      from public.tournament_stages s
+      join public.tournament_rounds r on r.stage_id = s.id
+      where r.id = v_match.round_id and s.stage_type = 'single_elimination'
+    ) then
+      raise exception 'Elimination matches require a declared winner. Reject this report or submit a judge decision.';
+    end if;
+
     insert into public.match_results (
       match_id, winner_entry_id, result_type, score_entry_a, score_entry_b,
       reported_by, confirmed_by, confirmed_at, judge_note
