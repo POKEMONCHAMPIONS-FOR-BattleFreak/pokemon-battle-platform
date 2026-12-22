@@ -13,7 +13,18 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 const USERNAME_PATTERN = /^[a-z0-9_]{3,24}$/;
-const INTERNAL_AUTH_DOMAIN = 'accounts.pokemon-battle-platform.invalid';
+
+function getInternalAuthDomain() {
+  const projectUrl = import.meta.env.VITE_SUPABASE_URL;
+  if (!projectUrl) return 'localhost';
+  try {
+    return new URL(projectUrl).hostname;
+  } catch {
+    return 'localhost';
+  }
+}
+
+const INTERNAL_AUTH_DOMAIN = getInternalAuthDomain();
 
 function normalizeUsername(value: string) {
   const username = value.trim().toLowerCase();
@@ -23,8 +34,9 @@ function normalizeUsername(value: string) {
   return username;
 }
 
-// Supabase Auth password sign-in uses email or phone. This private, non-deliverable
+// Supabase Auth password sign-in uses email or phone. A project-scoped internal
 // alias lets the product expose an ID/password form without collecting email addresses.
+ // Confirm Email must be disabled so no message is sent to this synthetic address.
 function usernameToAuthEmail(value: string) {
   return `${normalizeUsername(value)}@${INTERNAL_AUTH_DOMAIN}`;
 }
