@@ -9,8 +9,7 @@ type AuthDialogProps = { onClose: () => void };
 export function AuthDialog({ onClose }: AuthDialogProps) {
   const { signIn, signUp } = useAuth();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
-  const [displayName, setDisplayName] = useState('');
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -24,12 +23,12 @@ export function AuthDialog({ onClose }: AuthDialogProps) {
 
     try {
       if (mode === 'signin') {
-        await signIn(email.trim(), password);
+        await signIn(username, password);
         onClose();
       } else {
-        const result = await signUp(email.trim(), password, displayName);
+        const result = await signUp(username, password);
         if (result.confirmationRequired) {
-          setNotice('註冊成功。請查看電子郵件並完成信箱驗證，再返回此處登入。');
+          setNotice('帳號已建立，但目前 Supabase 仍要求 Email 確認。請先關閉 Authentication 的 Confirm Email；由於本平台不收集信箱，這個尚未確認的帳號需要在 Supabase Auth → Users 刪除後重新註冊。');
         } else {
           setNotice('註冊成功，已自動登入。');
           onClose();
@@ -50,7 +49,8 @@ export function AuthDialog({ onClose }: AuthDialogProps) {
         <div className="mb-6 flex items-center justify-between">
           <div>
             <p className="text-xs font-semibold tracking-[0.2em] text-cyan-300">VGC ARENA ACCOUNT</p>
-            <h2 id="auth-title" className="mt-2 text-2xl font-black">{mode === 'signin' ? '登入帳號' : '建立帳號'}</h2>
+            <h2 id="auth-title" className="mt-2 text-2xl font-black">{mode === 'signin' ? '選手登入' : '建立選手帳號'}</h2>
+            <p className="mt-2 text-sm text-slate-400">只需要選手 ID 和密碼，不需要電子郵件。</p>
           </div>
           <button type="button" aria-label="關閉" onClick={onClose} className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white"><X size={20} /></button>
         </div>
@@ -62,15 +62,22 @@ export function AuthDialog({ onClose }: AuthDialogProps) {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {mode === 'signup' && (
-            <label className="block text-sm text-slate-300">
-              顯示名稱
-              <input value={displayName} onChange={(event) => setDisplayName(event.target.value)} required maxLength={40} autoComplete="nickname" className="mt-2 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-3 text-white outline-none focus:border-cyan-300" placeholder="你的選手名稱" />
-            </label>
-          )}
           <label className="block text-sm text-slate-300">
-            電子郵件
-            <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" className="mt-2 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-3 text-white outline-none focus:border-cyan-300" placeholder="name@example.com" />
+            選手 ID
+            <input
+              value={username}
+              onChange={(event) => setUsername(event.target.value.toLowerCase())}
+              required
+              minLength={3}
+              maxLength={24}
+              pattern="[a-zA-Z0-9_]{3,24}"
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="username"
+              className="mt-2 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-3 text-white outline-none focus:border-cyan-300"
+              placeholder="例如：trainer_001"
+            />
+            <span className="mt-2 block text-xs text-slate-500">3～24 個英文字母、數字或底線；不區分大小寫。</span>
           </label>
           <label className="block text-sm text-slate-300">
             密碼
