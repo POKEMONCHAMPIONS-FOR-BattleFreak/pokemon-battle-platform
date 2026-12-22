@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { CalendarDays, ChevronLeft, ClipboardCheck, Flag, Plus, RefreshCw, Swords, Trophy, Users } from 'lucide-react';
 import { useAuth } from '../components/AuthProvider';
-import { createNextRound, createTournament, explainDbError, getDb, loadRulesets, loadTeams, loadTournamentBundle, loadTournaments, registerForTournament, reportMatchResult, resolveMatchReport, type TournamentRecord } from '../lib/db';
+import { createNextRound, createTournament, explainDbError, getDb, loadRulesets, loadTeams, loadTournamentBundle, loadTournaments, registerForTournament, reportMatchResult, resolveMatchReport, type TeamData, type TournamentRecord } from '../lib/db';
 
 type Detail = Awaited<ReturnType<typeof loadTournamentBundle>>;
 type Round = {id:string;round_number:number;status:string;stage_id:string};
-type Pairing = {id:string;round_id:string;match_id:string|null;entry_a:string|null;entry_b:string|null;pairing_status:string};
+type Pairing = {id:string;round_id:string;match_id:string|null;entry_a:string|null;entry_b:string|null;pairing_status:string;pairing_order:number|null};
+type Snapshot = {entry_id:string;team_data:TeamData};
+type OverrideRow = {entry_a:string|null;entry_b:string|null;pairing_status:'paired'|'bye'};
 type Report = {id:string;match_id:string;reported_by:string;reported_winner_entry_id:string|null;reported_score_a:number|null;reported_score_b:number|null;report_note:string|null;status:string};
 const formatName:Record<string,string>={single_elimination:'單淘汰',swiss:'瑞士輪',swiss_then_single_elimination:'瑞士輪＋淘汰賽'};
 const statusName:Record<string,string>={draft:'草稿',registration:'報名中',check_in:'報到中',ongoing:'進行中',completed:'已結束',cancelled:'已取消',archived:'已封存'};
@@ -22,6 +24,10 @@ export function Tournaments() {
   const [results,setResults]=useState<Record<string,Record<string,unknown>>>({});
   const [profiles,setProfiles]=useState<Record<string,string>>({});
   const [reports,setReports]=useState<Report[]>([]);
+  const [teamSnapshots,setTeamSnapshots]=useState<Record<string,Snapshot[]>>({});
+  const [overrideRoundId,setOverrideRoundId]=useState<string|null>(null);
+  const [overridePairs,setOverridePairs]=useState<OverrideRow[]>([]);
+  const [overrideReason,setOverrideReason]=useState('');
   const [createOpen,setCreateOpen]=useState(false);
   const [name,setName]=useState('');
   const [description,setDescription]=useState('');
@@ -58,7 +64,7 @@ export function Tournaments() {
     const roundRows=(r||[]) as Round[];setRounds(roundRows);
     if(!roundRows.length){setPairings([]);setResults({});setReports([]);return;}
     const roundIds=roundRows.map(x=>x.id);
-    const {data:p,error:pe}=await getDb().from('round_pairings').select('*').in('round_id',roundIds);
+    const {data:p,error:pe}=await getDb().from('round_pairings').select('*').in('round_id',roundIds).order('pairing_order',{ascending:true});
     if(pe)throw new Error(explainDbError(pe));
     const pairingRows=(p||[]) as Pairing[];setPairings(pairingRows);
     const matchIds=pairingRows.map(x=>x.match_id).filter(Boolean) as string[];
@@ -66,13 +72,21 @@ export function Tournaments() {
       const values=await Promise.all([
         getDb().from('match_results').select('*').in('match_id',matchIds),
         getDb().from('match_reports').select('*').in('match_id',matchIds).eq('status','pending'),
+        getDb().from('match_team_snapshots').select('match_id,entry_id,team_data').in('match_id',matchIds),
       ]);
       if(values[0].error)throw new Error(explainDbError(values[0].error));
       if(values[1].error)throw new Error(explainDbError(values[1].error));
+      if(values[2].error)throw new Error(explainDbError(values[2].error));
+      const snapshotMap:Record<string,Snapshot[]>={};
+      for(const row of values[2].data||[]){
+        const matchId=String(row.match_id);
+        snapshotMap[matchId]=[...(snapshotMap[matchId]||[]),{entry_id:String(row.entry_id),team_data:row.team_data as TeamData}];
+      }
+      setTeamSnapshots(snapshotMap);
       const resultMap:Record<string,Record<string,unknown>>={};
       for(const result of values[0].data||[])resultMap[String(result.match_id)]=result as Record<string,unknown>;
       setResults(resultMap);setReports((values[1].data||[]) as Report[]);
-    }else{setResults({});setReports([]);}
+    }else{setResults({});setReports([]);setTeamSnapshots({});}
     const userIds=[...new Set(data.entries.map(e=>e.user_id))];
     if(userIds.length){
       const {data:people,error:profileError}=await getDb().from('profiles').select('id,username,display_name').in('id',userIds);
@@ -136,6 +150,66 @@ export function Tournaments() {
     catch(e){setError(e instanceof Error?e.message:'處理賽果失敗。');}
     finally{setBusy(false);}
   }
+  async function openPairingOverride(roundId:string) {
+    const rows=pairings.filter(pair=>pair.round_id===roundId);
+    setOverrideRoundId(roundId);
+    setOverridePairs(rows.map(pair=>({
+      entry_a:pair.entry_a,
+      entry_b:pair.entry_b,
+      pairing_status:pair.pairing_status==='bye'?'bye':'paired',
+    })));
+    setOverrideReason('');
+    setError('');
+  }
+
+  async function savePairingOverride() {
+    if(!overrideRoundId)return;
+    setBusy(true);setError('');setNotice('');
+    try{
+      const {error}=await getDb().rpc('override_round_pairings',{
+        p_round_id:overrideRoundId,
+        p_pairings:overridePairs,
+        p_reason:overrideReason,
+      });
+      if(error)throw new Error(explainDbError(error));
+      await refreshDetail(selected!);
+      setOverrideRoundId(null);setOverridePairs([]);setOverrideReason('');
+      setNotice('配對已由主辦方覆寫，原因已記錄。');
+    }catch(e){setError(e instanceof Error?e.message:'配對覆寫失敗。');}
+    finally{setBusy(false);}
+  }
+
+  function updateOverride(index:number,key:'entry_a'|'entry_b',value:string) {
+    setOverridePairs(rows=>rows.map((row,i)=>i===index?{
+      ...row,[key]:value||null,
+      pairing_status:(key==='entry_b'?value:row.entry_b)?'paired':'bye',
+    }:row));
+  }
+
+  function addOverridePair() {
+    setOverridePairs(rows=>[...rows,{entry_a:null,entry_b:null,pairing_status:'bye'}]);
+  }
+
+  function removeOverridePair(index:number) {
+    setOverridePairs(rows=>rows.filter((_,i)=>i!==index));
+  }
+
+  async function changeEntryStatus(entryId:string,status:'withdrawn'|'disqualified') {
+    const reason=window.prompt(status==='disqualified'?'請輸入取消資格原因：':'請輸入退賽原因：');
+    if(reason===null)return;
+    if(!reason.trim()){setError('必須提供原因，才可以修改參賽者狀態。');return;}
+    setBusy(true);setError('');setNotice('');
+    try{
+      const {error}=await getDb().rpc('set_tournament_entry_status',{
+        p_entry_id:entryId,p_new_status:status,p_reason:reason.trim(),
+      });
+      if(error)throw new Error(explainDbError(error));
+      await refreshDetail(selected!);
+      setNotice(status==='disqualified'?'選手已取消資格，並留下稽核紀錄。':'選手已退賽，並留下稽核紀錄。');
+    }catch(e){setError(e instanceof Error?e.message:'參賽者狀態更新失敗。');}
+    finally{setBusy(false);}
+  }
+
   function entryLabel(id:string|null) {
     if(!id)return 'BYE';
     const e=entryById.get(id);
