@@ -92,21 +92,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     if (error) throw error;
 
-    // The existing signup trigger creates the profile row. With email confirmation
-    // disabled, the new session can safely fill in the unique public player ID.
-    if (data.session && data.user) {
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .update({
-          username: normalizedUsername,
-          display_name: normalizedUsername,
-        })
-        .eq('id', data.user.id);
-      if (profileError) {
-        throw new Error(`帳號已建立，但選手資料寫入失敗：${profileError.message}`);
-      }
-    }
-
+    // The database signup trigger copies username metadata into profiles.
+    // Do not issue a redundant client-side profile update during registration.
     return { confirmationRequired: !data.session };
   }
 
