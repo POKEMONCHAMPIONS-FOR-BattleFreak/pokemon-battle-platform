@@ -852,14 +852,22 @@ begin
 end;
 $$;
 
--- Do not expose the internal standings writer to anonymous callers.
+-- SECURITY DEFINER RPCs must never remain executable by PUBLIC/anon.
+revoke all on function public.create_tournament_round(uuid, smallint) from public, anon;
+revoke all on function public.publish_round_pairings(uuid, jsonb, text) from public, anon;
+revoke all on function public.override_round_pairings(uuid, jsonb, text) from public, anon;
+revoke all on function public.report_match_result(uuid, uuid, smallint, smallint, text) from public, anon;
+revoke all on function public.resolve_match_report(uuid, boolean, text) from public, anon;
+revoke all on function public.set_tournament_entry_status(uuid, public.participation_status, text) from public, anon;
 revoke all on function public.recalculate_tournament_standings(uuid, uuid) from public, anon;
+
 grant execute on function public.create_tournament_round(uuid, smallint) to authenticated;
-grant execute on function public.override_round_pairings(uuid, jsonb, text) to authenticated;
-grant execute on function public.set_tournament_entry_status(uuid, public.participation_status, text) to authenticated;
 grant execute on function public.publish_round_pairings(uuid, jsonb, text) to authenticated;
+grant execute on function public.override_round_pairings(uuid, jsonb, text) to authenticated;
 grant execute on function public.report_match_result(uuid, uuid, smallint, smallint, text) to authenticated;
 grant execute on function public.resolve_match_report(uuid, boolean, text) to authenticated;
+grant execute on function public.set_tournament_entry_status(uuid, public.participation_status, text) to authenticated;
+grant execute on function public.recalculate_tournament_standings(uuid, uuid) to authenticated;
 grant execute on function public.recalculate_tournament_standings(uuid, uuid) to authenticated;
 
 notify pgrst, 'reload schema';
