@@ -22,19 +22,24 @@ export function generateSwissPairings(players:SwissPlayer[],playedPairs:Set<stri
   return pairings;
 }
 
+function seededBracketOrder(size:number):number[] {
+  if(size===2)return [1,2];
+  const previous=seededBracketOrder(size/2);
+  return previous.flatMap(seed=>[seed,size+1-seed]);
+}
+
+// Returns first-round pairings in bracket order. Byes are placed in their
+// actual bracket positions so subsequent-round winners can be paired correctly.
 export function generateEliminationPairings(seedOrder:string[]):Pairing[] {
-  if(seedOrder.length===0) return [];
-  if(seedOrder.length===1) return [{entryA:seedOrder[0],entryB:null,bye:true}];
+  if(seedOrder.length===0)return [];
+  if(seedOrder.length===1)return [{entryA:seedOrder[0],entryB:null,bye:true}];
   const size=2**Math.ceil(Math.log2(seedOrder.length));
-  const byeCount=size-seedOrder.length;
-  const seeded=seedOrder.slice();
-  const top=seeded.splice(0,byeCount);
-  const entrants=[...top,...seeded];
+  const slots=seededBracketOrder(size).map(seed=>seed<=seedOrder.length?seedOrder[seed-1]:null);
   const pairings:Pairing[]=[];
-  for(let i=0;i<entrants.length;i+=2) {
-    const a=entrants[i];
-    const b=entrants[i+1]??null;
-    pairings.push({entryA:a,entryB:b,bye:!b});
+  for(let i=0;i<slots.length;i+=2){
+    const a=slots[i],b=slots[i+1];
+    if(a&&b)pairings.push({entryA:a,entryB:b,bye:false});
+    else if(a||b)pairings.push({entryA:(a||b) as string,entryB:null,bye:true});
   }
   return pairings;
 }
