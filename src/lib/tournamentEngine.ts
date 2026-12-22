@@ -1,8 +1,19 @@
 export type SwissPlayer={id:string;points:number};
 export type Pairing={entryA:string;entryB:string|null;bye:boolean};
 
-export function generateSwissPairings(players:SwissPlayer[],playedPairs:Set<string>,previousByes:Set<string>=new Set()):Pairing[] {
-  const remaining=players.slice().sort((a,b)=>b.points-a.points||a.id.localeCompare(b.id));
+export function generateSwissPairings(
+  players:SwissPlayer[],
+  playedPairs:Set<string>,
+  previousByes:Set<string>=new Set(),
+):Pairing[] {
+  const sorted=players.slice().sort((a,b)=>b.points-a.points||a.id.localeCompare(b.id));
+  let byePlayer:SwissPlayer|undefined;
+  if(sorted.length%2===1) {
+    const eligibleByes=sorted.filter(player=>!previousByes.has(player.id));
+    const pool=eligibleByes.length?eligibleByes:sorted;
+    byePlayer=pool.slice().sort((a,b)=>a.points-b.points||b.id.localeCompare(a.id))[0];
+  }
+  const remaining=sorted.filter(player=>player.id!==byePlayer?.id);
   const pairings:Pairing[]=[];
   while(remaining.length>1) {
     const first=remaining.shift()!;
@@ -18,13 +29,7 @@ export function generateSwissPairings(players:SwissPlayer[],playedPairs:Set<stri
     const [opponent]=remaining.splice(bestIndex,1);
     pairings.push({entryA:first.id,entryB:opponent.id,bye:false});
   }
-  if(remaining.length===1) {
-    const byeCandidates=players
-      .filter(player=>!previousByes.has(player.id))
-      .sort((a,b)=>a.points-b.points||b.id.localeCompare(a.id));
-    const byePlayer=byeCandidates[0]||remaining[0];
-    pairings.push({entryA:byePlayer.id,entryB:null,bye:true});
-  }
+  if(byePlayer) pairings.push({entryA:byePlayer.id,entryB:null,bye:true});
   return pairings;
 }
 
