@@ -45,7 +45,12 @@ to anon, authenticated;
 grant insert, update on public.tournaments to authenticated;
 grant insert, update, delete on public.tournament_stages to authenticated;
 revoke insert, update on public.tournament_entries from anon, authenticated;
-grant insert on public.match_reports to authenticated;
+revoke insert, update, delete on public.match_reports from anon, authenticated;
+revoke insert, update, delete on public.tournament_rounds, public.matches,
+  public.match_participants, public.round_pairings, public.match_games,
+  public.match_results, public.match_team_snapshots, public.tournament_standings,
+  public.standings_history, public.tournament_audit_logs
+from anon, authenticated;
 
 -- A community host may create and manage their own tournament. They do not gain
 -- judge/admin privileges or access to another organizer's private tournament.
