@@ -547,7 +547,10 @@ begin
           where id = v_tournament_id;
         end if;
       elsif v_stage_type = 'single_elimination'
-         and (select count(*) from public.matches m where m.round_id = v_round_id) = 1 then
+         and (
+           select count(*) from public.round_pairings rp
+           where rp.round_id = v_round_id
+         ) = 1 then
         update public.tournament_stages set status = 'completed' where id = v_stage_id;
         update public.tournaments set status = 'completed', updated_at = now()
         where id = v_tournament_id;
