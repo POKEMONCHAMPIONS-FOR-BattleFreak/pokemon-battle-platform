@@ -127,8 +127,7 @@ returns uuid
 language plpgsql
 security definer
 set search_path = ''
-as $
-declare
+as $\1declare
   v_round_id uuid;
   v_tournament_id uuid;
   v_organizer_id uuid;
@@ -699,8 +698,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $
-declare
+as $\1declare
   v_tournament_id uuid;
   v_organizer_id uuid;
   v_actor uuid := auth.uid();
@@ -758,8 +756,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $
-declare
+as $\1declare
   v_entry public.tournament_entries%rowtype;
   v_tournament public.tournaments%rowtype;
   v_actor uuid := auth.uid();
