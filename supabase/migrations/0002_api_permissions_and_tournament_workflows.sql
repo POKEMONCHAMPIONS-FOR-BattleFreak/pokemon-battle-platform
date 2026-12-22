@@ -164,14 +164,12 @@ returns uuid
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $register$
 declare
   v_actor uuid := auth.uid();
   v_tournament public.tournaments%rowtype;
   v_team_version public.team_versions%rowtype;
   v_entry_id uuid;
-  v_pokemon_count integer;
-  v_filled_count integer;
   v_pokemon jsonb;
   v_ev_total integer;
 begin
@@ -214,50 +212,79 @@ begin
   select tv.* into v_team_version
   from public.team_versions tv
   join public.teams tm on tm.id = tv.team_id
-  where tv.id = p_team_version_id
-    and tm.owner_id = v_actor
+  where tv.id = p_team_version_id and tm.owner_id = v_actor
   for share of tv;
 
   if v_team_version.id is null then
     raise exception 'Team version not found or not owned by this player';
   end if;
-
-  if jsonb_typeof(v_team_version.team_data->'pokemon') <> 'array' then
-    raise exception 'Team data is invalid';
-  end if;
-
-  select count(*),
-         count(*) filter (where coalesce(trim(p->>'species'),'') <> '')
-    into v_pokemon_count, v_filled_count
-  from jsonb_array_elements(v_team_version.team_data->'pokemon') p;
-
-  if v_pokemon_count <> 6 or v_filled_count <> 6 then
+  if jsonb_typeof(v_team_version.team_data->'pokemon') <> 'array'
+     or jsonb_array_length(v_team_version.team_data->'pokemon') <> 6 then
     raise exception 'A tournament registration requires exactly six Pokemon';
+  end if;
+  if exists (
+    select 1
+    from jsonb_array_elements(v_team_version.team_data->'pokemon') p
+    where coalesce(trim(p->>'species'), '') = ''
+  ) then
+    raise exception 'All six Pokemon slots must have a species';
   end if;
 
   for v_pokemon in
     select value from jsonb_array_elements(v_team_version.team_data->'pokemon')
   loop
     if jsonb_typeof(v_pokemon->'moves') <> 'array'
-       or (select count(*) from jsonb_array_elements(v_pokemon->'moves') m
-           where coalesce(trim(m #>> '{}'),'') <> '') > 4 then
+       or (select count(*)
+           from jsonb_array_elements(v_pokemon->'moves') m
+           where coalesce(trim(m #>> '{}'), '') <> '') > 4 then
       raise exception 'Each Pokemon may have at most four moves';
     end if;
 
     v_ev_total :=
-      coalesce((v_pokemon->'evs'->>'hp')::integer,0) +
-      coalesce((v_pokemon->'evs'->>'atk')::integer,0) +
-      coalesce((v_pokemon->'evs'->>'def')::integer,0) +
-      coalesce((v_pokemon->'evs'->>'spa')::integer,0) +
-      coalesce((v_pokemon->'evs'->>'spd')::integer,0) +
-      coalesce((v_pokemon->'evs'->>'spe')::integer,0);
+      coalesce((v_pokemon->'evs'->>'hp')::integer, 0) +
+      coalesce((v_pokemon->'evs'->>'atk')::integer, 0) +
+      coalesce((v_pokemon->'evs'->>'def')::integer, 0) +
+      coalesce((v_pokemon->'evs'->>'spa')::integer, 0) +
+      coalesce((v_pokemon->'evs'->>'spd')::integer, 0) +
+      coalesce((v_pokemon->'evs'->>'spe')::integer, 0);
     if v_ev_total > 510 then
       raise exception 'A Pokemon EV total cannot exceed 510';
     end if;
     if exists (
-      select 1 from jsonb_each_text(coalesce(v_pokemon->'evs','{}'::jsonb)) e
-      where e.value !~ '^[0-9]+
--- on tournament_rounds and cannot skip an unfinished round.
+      select 1 from jsonb_each_text(coalesce(v_pokemon->'evs', '{}'::jsonb)) e
+      where case when e.value ~ '^[0-9]+$'
+                 then e.value::integer > 252
+                 else true end
+    ) then
+      raise exception 'Each EV stat must be an integer between 0 and 252';
+    end if;
+    if exists (
+      select 1 from jsonb_each_text(coalesce(v_pokemon->'ivs', '{}'::jsonb)) i
+      where case when i.value ~ '^[0-9]+$'
+                 then i.value::integer > 31
+                 else true end
+    ) then
+      raise exception 'Each IV stat must be an integer between 0 and 31';
+    end if;
+    if coalesce((v_pokemon->>'level')::integer, 50) not between 1 and 100 then
+      raise exception 'Pokemon level must be between 1 and 100';
+    end if;
+  end loop;
+
+  insert into public.tournament_entries (
+    tournament_id, user_id, team_version_id, submitted_team_snapshot,
+    participation_status
+  )
+  values (
+    p_tournament_id, v_actor, p_team_version_id,
+    v_team_version.team_data, 'active'
+  )
+  returning id into v_entry_id;
+
+  return v_entry_id;
+end;
+$register$;
+
 create or replace function public.create_tournament_round(
   p_stage_id uuid,
   p_round_number smallint
