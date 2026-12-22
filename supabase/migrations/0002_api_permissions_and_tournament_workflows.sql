@@ -193,7 +193,7 @@ begin
 
   return v_round_id;
 end;
-$;
+$$;
 
 -- Publish a complete round. The browser sends only the proposed pairings;
 -- this SECURITY DEFINER function validates organizer authority, tournament
@@ -745,7 +745,7 @@ begin
 
   return public.publish_round_pairings(p_round_id, p_pairings, trim(p_reason));
 end;
-$;
+$$;
 
 -- Withdraw/disqualify an entry. A reason is mandatory and unfinished current-round
 -- matches must be resolved first. The change is audited and affects future pairings.
@@ -828,7 +828,7 @@ begin
 
   return jsonb_build_object('entry_id', p_entry_id, 'status', p_new_status);
 end;
-$;
+$$;
 
 -- Do not expose the internal standings writer to anonymous callers.
 revoke all on function public.recalculate_tournament_standings(uuid, uuid) from public, anon;
