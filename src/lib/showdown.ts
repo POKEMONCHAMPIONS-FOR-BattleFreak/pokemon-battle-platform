@@ -1,33 +1,26 @@
-import { emptyPokemonSet, type PokemonSet, type TeamData } from './db';
+import { emptyPokemonSet, type PokemonSet, type TeamData, type StatPointKey } from './db';
+import rawCatalog from '../data/champions-md-catalog.json';
 
-const stats = {hp:'hp',atk:'atk',def:'def',spa:'spa',spd:'spd',spe:'spe'} as const;
-
-export function parseShowdownTeam(text:string):TeamData {
-  const blocks=text.trim().split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean).slice(0,6);
-  const pokemon:PokemonSet[]=blocks.map(block=>{
-    const lines=block.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-    const set=emptyPokemonSet();
-    const first=lines.shift()||'';
-    const head=first.split('@');
-    const speciesPart=head[0].trim();
-    set.item=(head[1]||'').trim();
-    const match=speciesPart.match(/^(.*?)\s*\(([^)]+)\)$/);
-    if(match){set.nickname=match[1].trim();set.species=match[2].trim();}
-    else set.species=speciesPart;
-    for(const line of lines){
-      if(line.startsWith('Ability:')) set.ability=line.slice(8).trim();
-      else if(line.startsWith('Level:')) set.level=Number(line.slice(6).trim())||50;
-      else if(line.startsWith('Tera Type:')) set.teraType=line.slice(10).trim();
-      else if(line.startsWith('- ')){const empty=set.moves.findIndex(x=>!x);if(empty>=0)set.moves[empty]=line.slice(2).trim();}
-      else if(line.includes(' Nature')) set.nature=line.replace(/\s*Nature\s*/,'').trim();
-      else if(line.startsWith('EVs:')){
-        for(const part of line.slice(4).split('/')){const m=part.trim().match(/^(\d+)\s+(HP|Atk|Def|SpA|SpD|Spe)$/i);if(m){const key=Object.entries(stats).find(([,label])=>label.toLowerCase()===m[2].toLowerCase())?.[0] as keyof typeof stats|undefined;if(key)set.evs[key]=Number(m[1]);}}
-      }
-      else if(line.startsWith('IVs:')){
-        for(const part of line.slice(4).split('/')){const m=part.trim().match(/^(\d+)\s+(HP|Atk|Def|SpA|SpD|Spe)$/i);if(m){const key=Object.entries(stats).find(([,label])=>label.toLowerCase()===m[2].toLowerCase())?.[0] as keyof typeof stats|undefined;if(key)set.ivs[key]=Number(m[1]);}}
-      }
-    }
-    return set;
-  });
-  return {pokemon};
+type Entry = { slug:string; name_zh_tw:string; name_en:string };
+type Form = { source_slug:string; species_name_en:string; form_name_zh_tw:string };
+const catalog = rawCatalog as unknown as {
+  forms:Form[]; moves:Entry[]; abilities:Entry[]; items:Entry[]; natures:Entry[];
+};
+const statNames:Record<string,StatPointKey> = {
+  hp:'hp', atk:'atk', def:'def', spa:'spa', spd:'spd', spe:'spe',
+};
+const normalize = (value:string) => value.toLocaleLowerCase().replace(/[^a-z0-9]/g,'');
+function lookup(entries:Entry[],value:string) {
+  const key=normalize(value);
+  if(!key)return '';
+  return entries.find(x=>normalize(x.slug)===key||normalize(x.name_en)===key||normalize(x.name_zh_tw)===key)?.slug || '';
 }
+function findForm(value:string):Form|undefined {
+  const key=normalize(value);
+  if(!key)return undefined;
+  const candidates=[key,key.replace('mega',''),key.replace('alola','alolan'),key.replace('galar','galarian'),key.replace('hisui','hisuian'),key.replace('paldea','paldean')];
+  return catalog.forms.find(f=>candidates.includes(normalize(f.source_slug)) || normalize(f.source_slug).replace('mega','')===key.replace('mega',''))
+    || catalog.forms.find(f=>candidates.includes(normalize(f.species_name_en)))
+    || catalog.forms.find(f=>candidates.includes(normalize(f.form_name_zh_tw)));
+}
+function parseStatLine(line:string,target:Pokemon¶»§q«^
