@@ -95,7 +95,7 @@ with check (
     select 1
     from public.match_participants mp
     join public.tournament_entries e on e.id = mp.entry_id
-    where mp.match_id = match_id
+    where mp.match_id = match_reports.match_id
       and e.user_id = (select auth.uid())
   )
 );
