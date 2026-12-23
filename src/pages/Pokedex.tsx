@@ -99,7 +99,7 @@ export function Pokedex() {
     : [];
 
   function drawLineup() {
-    if (roster.length < 10) return;
+    if (roster.length !== 306) return;
     const lineup = shuffle(roster).slice(0, 10).map((form) => form.source_slug);
     const record: RecruitRecord = {
       id: makeId(),
@@ -138,20 +138,20 @@ export function Pokedex() {
           <div>
             <p className="text-xs font-bold tracking-[0.22em] text-cyan-300">ROSTER RANCH</p>
             <h1 className="mt-2 text-3xl font-black md:text-4xl">寶可夢錄用模擬器</h1>
-            <p className="mt-3 text-sm text-slate-400">從可錄用名單中隨機介紹 10 隻，選擇 1 隻錄用。</p>
+            <p className="mt-3 text-sm text-slate-400">依官方 M-D 錄用名單隨機介紹 10 個獨立項目，選擇 1 個錄用。</p>
           </div>
           <button type="button" onClick={() => setHistoryOpen(true)} className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-slate-950/50 px-4 py-2.5 text-sm font-semibold hover:border-cyan-300">
             <History size={17} /> 錄用紀錄 <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs">{history.length}/20</span>
           </button>
         </div>
         <div className="relative mt-7 flex flex-wrap items-center gap-3">
-          <button type="button" onClick={drawLineup} disabled={roster.length < 10} className="inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-5 py-3 font-bold text-slate-950 transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-50">
-            <RefreshCw size={18} /> 介紹 10 隻寶可夢
+          <button type="button" onClick={drawLineup} disabled={roster.length !== 306} className="inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-5 py-3 font-bold text-slate-950 transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-50">
+            <RefreshCw size={18} /> {roster.length === 306 ? '介紹 10 隻寶可夢' : '名單核對中，暫停抽選'}
           </button>
           <div className="flex items-center gap-2 text-xs text-slate-400"><Users size={15}/>{roster.length} 隻可錄用形態</div>
           <div className="flex items-center gap-2 text-xs text-slate-400"><Clock3 size={15}/>每輪限錄用 1 隻</div>
         </div>
-        {roster.length !== 306 && <p className="relative mt-3 text-xs text-amber-300">目前資料集辨識到 {roster.length} 個可錄用形態，與目標 306 隻不符；請先核對名單，避免使用不完整的抽取池。</p>}
+        {roster.length !== 306 && <p className="relative mt-3 text-xs text-amber-300">目前資料集只有 {roster.length} 個可錄用項目，官方名單為 306 個。名單完成核對前已鎖定抽選，避免使用不完整名單。</p>}
       </section>
 
 
