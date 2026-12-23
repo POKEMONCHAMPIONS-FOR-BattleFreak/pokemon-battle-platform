@@ -73,6 +73,7 @@ export function Teams() {
  const [showMovePicker,setShowMovePicker]=useState(false);
  const [movePickerSlot,setMovePickerSlot]=useState(0);
  const [moveQuery,setMoveQuery]=useState('');
+ const [selectedMoveTypes,setSelectedMoveTypes]=useState<string[]>([]);
  const [showItemPicker,setShowItemPicker]=useState(false);
  const [itemQuery,setItemQuery]=useState('');
  const [itemCategory,setItemCategory]=useState<'all'|'mega'|'held'|'berry'>('all');
@@ -183,7 +184,9 @@ export function Teams() {
  }
  const abilityEntries=abilitySlugs.map(s=>catalog.abilities.find(x=>x.slug===s)).filter((x):x is CatalogEntry=>Boolean(x));
  const moveEntries=moveSlugs.map(s=>catalog.moves.find(x=>x.slug===s)).filter((x):x is CatalogEntry=>Boolean(x));
- const filteredMoves=moveEntries.filter(x=>!moveQuery.trim()||[x.name_zh_tw,x.name_en,x.slug].join(' ').toLowerCase().includes(moveQuery.trim().toLowerCase()));
+ const filteredMoves=moveEntries.filter(x=>(!moveQuery.trim()||[x.name_zh_tw,x.name_en,x.slug].join(' ').toLowerCase().includes(moveQuery.trim().toLowerCase()))&&(!selectedMoveTypes.length||selectedMoveTypes.includes(x.type||'')));
+ const activeNature=catalog.natures.find(x=>x.slug===active.nature) as (CatalogEntry & {stat_up?:string;stat_down?:string})|undefined;
+ const actualStat=(key:StatPointKey)=>{if(!activeForm)return '—';const base=activeForm.base_stats[key]||0,points=active.statPoints[key]||0;if(key==='hp')return base+points+75;const multiplier=activeNature?.stat_up===key?1.1:activeNature?.stat_down===key?0.9:1;return Math.floor((base+points+20)*multiplier);};
  const itemIsBerry=(x:CatalogEntry)=>/berry|樹果|果實/i.test([x.slug,x.name_en,x.name_zh_tw,x.category||''].join(' '));
  const filteredItems=catalog.items.filter(x=>{
   const mega=megaStoneSlugs.has(x.slug), berry=itemIsBerry(x);
@@ -229,7 +232,7 @@ export function Teams() {
     </button>})}
    </div>
 
-   <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1fr)_330px]">
+   <div className="mt-5 grid gap-5">
     <div className="space-y-4">
      <div className="grid gap-3 sm:grid-cols-2">
       <div className="sm:col-span-2">
@@ -261,13 +264,21 @@ export function Teams() {
      <div className="rounded-xl border border-white/10 bg-slate-950/70 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold text-cyan-200">訓練點數</h3><strong className={pointTotal>66?'text-rose-300':'text-cyan-100'}>{pointTotal} / 66</strong></div>
       <p className="mt-1 text-xs text-slate-500">寶可夢冠軍制：每隻最多 66 點，每項能力最多 32 點。沒有 IV、EV 或太晶欄位。</p>
-      <div className="mt-4 space-y-3">{stats.map(s=><div key={s.key} className="grid grid-cols-[42px_minmax(0,1fr)_46px] items-center gap-3"><span className="text-xs font-bold text-[#5e5a52]">{s.label}</span><input aria-label={s.label+' 訓練點數'} type="range" min="0" max="32" step="1" value={active.statPoints[s.key]} onChange={e=>updateStat(s.key,Number(e.target.value))} className="champions-range" style={{'--range-fill':(active.statPoints[s.key]/32*100)+'%'} as React.CSSProperties}/><input type="number" min="0" max="32" value={active.statPoints[s.key]} onChange={e=>updateStat(s.key,Number(e.target.value))} className="w-full rounded-lg border border-[#d8d0bd] bg-white px-1 py-1.5 text-center text-sm text-[#292d34]"/></div>)}</div>
+      <div className="mt-4 space-y-3">
+       <div className="grid grid-cols-[42px_34px_minmax(0,1fr)_44px_48px] items-center gap-2 px-1 text-[10px] font-semibold text-slate-500"><span>能力</span><span>種族</span><span>訓練點數</span><span className="text-center">SP</span><span className="text-right">實數</span></div>
+       {stats.map(s=><div key={s.key} className="grid grid-cols-[42px_34px_minmax(0,1fr)_44px_48px] items-center gap-2">
+        <span className="text-xs font-bold text-slate-300">{s.label}</span><strong className="text-xs tabular-nums text-amber-200">{activeForm?.base_stats[s.key]??'—'}</strong>
+        <input aria-label={s.label+' 訓練點數'} type="range" min="0" max="32" step="1" value={active.statPoints[s.key]} onChange={e=>updateStat(s.key,Number(e.target.value))} className="champions-range" style={{'--range-fill':(active.statPoints[s.key]/32*100)+'%'} as React.CSSProperties}/>
+        <input type="number" min="0" max="32" aria-label={s.label+' SP'} value={active.statPoints[s.key]} onChange={e=>updateStat(s.key,Number(e.target.value))} className="w-full rounded-lg border border-white/15 bg-slate-900 px-1 py-1.5 text-center text-sm text-white"/>
+        <strong className="text-right text-sm tabular-nums text-cyan-200">{actualStat(s.key)}</strong>
+       </div>)}
+      </div>
      </div>
 
      <div className="rounded-xl border border-white/10 bg-slate-950/70 p-4">
       <h3 className="font-bold text-cyan-200">招式（最多四招）</h3>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">{[0,1,2,3].map(i=>{const chosen=moveEntries.find(x=>x.slug===active.moves[i]);return <div key={i} className="rounded-xl border border-white/15 bg-slate-900 p-3 text-xs text-slate-300">招式 {i+1}
-       <button type="button" disabled={!activeForm} onClick={()=>{setMovePickerSlot(i);setMoveQuery('');setShowMovePicker(true);}} className="mt-1.5 flex min-h-[46px] w-full items-center gap-2 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-left disabled:opacity-50">
+       <button type="button" disabled={!activeForm} onClick={()=>{setMovePickerSlot(i);setMoveQuery('');setSelectedMoveTypes([]);setShowMovePicker(true);}} className="mt-1.5 flex min-h-[46px] w-full items-center gap-2 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-left disabled:opacity-50">
         {chosen?<><span className="min-w-0 flex-1 truncate text-sm font-black move-outline" style={{'--move-color':typeColors[chosen.type||'']||'#fff'} as React.CSSProperties}>{chosen.name_zh_tw} <span className="text-[10px]">{chosen.name_en}</span></span><span className="rounded-full px-2 py-1 text-[10px] font-bold text-white" style={{background:typeColors[chosen.type||'']||'#777'}}>{typeLabel(chosen.type||'')}</span></>:<span className="flex-1 text-sm text-slate-500">選擇招式…</span>}
         <span className="text-[10px] text-cyan-200">挑選</span>
        </button>
@@ -277,14 +288,7 @@ export function Teams() {
      </div>
     </div>
 
-    <aside className="h-fit rounded-xl border border-white/10 bg-slate-950 p-4">
-     {activeForm?<><div><h3 className="font-bold text-white">{activeForm.form_name_zh_tw}</h3><p className="mt-1 text-xs text-slate-500">#{String(activeForm.national_dex).padStart(3,'0')} · {activeForm.species_name_en}</p><p className="mt-1 text-xs text-cyan-200">{[activeForm.type_1,activeForm.type_2].filter(Boolean).join(' / ')}</p></div>
-      <h4 className="mt-4 text-xs font-semibold text-slate-400">種族值</h4><div className="mt-2 grid grid-cols-3 gap-2">{stats.map(s=><div key={s.key} className="rounded-lg bg-slate-900 p-2 text-center"><span className="block text-[10px] text-slate-500">{s.label}</span><strong className="text-sm text-white">{activeForm.base_stats[s.key]}</strong></div>)}</div>
-      <p className="mt-3 text-xs text-slate-500">該形態可用招式：{moveSlugs.length} 種</p>{compatibleMegaStones.length>0&&<div className="mt-3 rounded-lg border border-fuchsia-300/20 bg-fuchsia-300/5 p-3 text-xs text-fuchsia-100">可 Mega 進化：{compatibleMegaStones.map(x=>catalog.forms.find(f=>f.source_slug===x.mega_form_slug)?.form_name_zh_tw||x.mega_form_slug).join('／')}。一場對戰只能 Mega 進化一次。</div>}
-     </>:<p className="py-6 text-center text-sm text-slate-500">選擇寶可夢後顯示形態資料。</p>}
-     <div className="mt-5 rounded-lg border border-white/10 bg-slate-900 p-3 text-sm"><div className="flex justify-between"><span className="text-slate-400">已填寫</span><strong className="text-white">{filled} / 6</strong></div><div className="mt-2 flex justify-between"><span className="text-slate-400">重複道具</span><strong className={duplicateItems.length?'text-rose-300':'text-emerald-300'}>{duplicateItems.length?'有':'無'}</strong></div>{duplicateItems.length>0&&<p className="mt-1 text-xs text-rose-300">道具不可重複：{[...new Set(duplicateItems)].map(x=>catalog.items.find(i=>i.slug===x)?.name_zh_tw||x).join('、')}</p>}</div>
-     {current?.latest&&<p className="mt-3 text-xs text-slate-500">目前選擇：版本 {current.latest.version} · {new Date(current.latest.created_at).toLocaleString('zh-TW')}</p>}
-    </aside>
+
    </div>
 
    {error&&<p className="mt-4 rounded-lg border border-rose-400/25 bg-rose-400/10 p-3 text-sm text-rose-200">{error}</p>}
@@ -297,7 +301,7 @@ export function Teams() {
   {showMovePicker&&<div className="fixed inset-0 z-[110] flex items-center justify-center bg-[#020817]/85 p-3 backdrop-blur-sm" onMouseDown={e=>{if(e.target===e.currentTarget)setShowMovePicker(false);}}>
    <section className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-cyan-300/25 bg-[#0b1730] text-white shadow-2xl">
     <header className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div><p className="text-[10px] font-bold tracking-[.2em] text-cyan-300">MOVE SELECTOR</p><h3 className="text-lg font-black">選擇招式 · 第 {movePickerSlot+1} 招</h3></div><button onClick={()=>setShowMovePicker(false)} className="rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/10">關閉 ✕</button></header>
-    <div className="border-b border-white/10 p-3"><input autoFocus value={moveQuery} onChange={e=>setMoveQuery(e.target.value)} placeholder="搜尋招式中文、英文名稱…" className="w-full rounded-xl border border-white/15 bg-slate-950 px-4 py-3 text-sm text-white outline-none focus:border-cyan-300"/><p className="mt-2 text-xs text-slate-400">符合條件：{filteredMoves.length} 招 · 已依該寶可夢形態的可學招式篩選</p></div>
+    <div className="border-b border-white/10 p-3"><input autoFocus value={moveQuery} onChange={e=>setMoveQuery(e.target.value)} placeholder="搜尋招式中文、英文名稱…" className="w-full rounded-xl border border-white/15 bg-slate-950 px-4 py-3 text-sm text-white outline-none focus:border-cyan-300"/><div className="mt-3"><div className="mb-2 flex items-center justify-between gap-2"><span className="text-xs font-semibold text-slate-300">招式屬性篩選</span><button type="button" onClick={()=>setSelectedMoveTypes([])} className="text-xs text-cyan-200">清除</button></div><div className="flex flex-wrap gap-1.5">{Object.entries(typeLabels).map(([key,label])=><button key={key} type="button" onClick={()=>setSelectedMoveTypes(old=>old.includes(key)?old.filter(x=>x!==key):[...old,key])} className={"rounded-full border px-2.5 py-1.5 text-[11px] font-bold "+(selectedMoveTypes.includes(key)?"text-white":"border-white/15 bg-slate-900 text-slate-300")} style={selectedMoveTypes.includes(key)?{background:typeColors[key]||"#64748b",borderColor:typeColors[key]||"#64748b"}:{}}>{label}</button>)}</div></div><p className="mt-2 text-xs text-slate-400">符合條件：{filteredMoves.length} 招 · 已依寶可夢形態可學招式篩選{selectedMoveTypes.length?" · "+selectedMoveTypes.map(typeLabel).join("／"):""}</p></div>
     <div className="min-h-0 flex-1 overflow-y-auto p-3"><div className="grid gap-2 sm:grid-cols-2">{filteredMoves.map(x=><button key={x.slug} onClick={()=>{updateMove(movePickerSlot,x.slug);setShowMovePicker(false);}} className="rounded-xl border border-white/10 bg-slate-900 p-3 text-left transition hover:border-cyan-300 hover:bg-slate-800">
      <div className="flex items-start justify-between gap-2"><span className="move-outline text-base font-black" style={{'--move-color':typeColors[x.type||'']||'#fff'} as React.CSSProperties}>{x.name_zh_tw}</span><span className="shrink-0 rounded-full px-2 py-1 text-[10px] font-bold text-white" style={{background:typeColors[x.type||'']||'#777'}}>{typeLabel(x.type||'')}</span></div>
      <p className="mt-0.5 text-[10px] text-slate-400">{x.name_en}</p><div className="mt-2 flex flex-wrap gap-1.5"><span className="rounded-md bg-slate-800 px-2 py-1 text-[10px] text-slate-200">{moveCategoryLabel(x.category||'status')}</span><span className="rounded-md bg-slate-800 px-2 py-1 text-[10px] text-slate-200">威力 {x.power??'—'}</span><span className="rounded-md bg-slate-800 px-2 py-1 text-[10px] text-slate-200">命中 {x.accuracy??'—'}</span><span className="rounded-md bg-slate-800 px-2 py-1 text-[10px] text-slate-200">PP {x.pp??'—'}</span></div>{x.description&&<p className="mt-2 line-clamp-2 text-[10px] leading-4 text-slate-400">{x.description}</p>}
@@ -313,9 +317,10 @@ export function Teams() {
     </div>
     <div className="min-h-0 flex-1 overflow-y-auto p-3"><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
      <button onClick={()=>{updateSlot('item','');setShowItemPicker(false);}} className="flex items-center gap-3 rounded-xl border border-dashed border-white/20 bg-slate-900 p-3 text-left hover:border-cyan-300"><span className="flex h-12 w-12 items-center justify-center text-xl">－</span><span className="text-sm font-bold">不攜帶道具</span></button>
-     {filteredItems.map(x=><button key={x.slug} onClick={()=>{updateSlot('item',x.slug);setShowItemPicker(false);}} className={'flex min-w-0 items-center gap-3 rounded-xl border bg-slate-900 p-3 text-left hover:border-cyan-300 '+(active.item===x.slug?'border-cyan-300':'border-white/10')}>
-      <img src={`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${x.slug}.png`} alt="" loading="lazy" className="h-12 w-12 shrink-0 object-contain" onError={e=>{e.currentTarget.style.visibility='hidden';}}/>
-      <span className="min-w-0 flex-1"><strong className="block truncate text-sm text-white">{x.name_zh_tw}</strong><span className="block truncate text-[10px] text-slate-400">{x.name_en}</span><span className="mt-1 inline-block rounded-md bg-slate-800 px-2 py-0.5 text-[9px] text-cyan-200">{megaStoneSlugs.has(x.slug)?'超級石':itemIsBerry(x)?'樹果':'攜帶道具'}</span></span>
+     {filteredItems.map(x=><button key={x.slug} onClick={()=>{updateSlot('item',x.slug);setShowItemPicker(false);}} className={'grid min-w-0 grid-cols-[44px_minmax(100px,.85fr)_minmax(0,1.15fr)] items-center gap-2 rounded-xl border bg-slate-900 p-3 text-left hover:border-cyan-300 '+(active.item===x.slug?'border-cyan-300':'border-white/10')}>
+      <img src={`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${x.slug}.png`} alt="" loading="lazy" className="h-11 w-11 shrink-0 object-contain" onError={e=>{e.currentTarget.style.visibility='hidden';}}/>
+      <span className="min-w-0"><strong className="block truncate text-sm text-white">{x.name_zh_tw}</strong><span className="block truncate text-[10px] text-slate-400">{x.name_en}</span><span className="mt-1 inline-block rounded-md bg-slate-800 px-2 py-0.5 text-[9px] text-cyan-200">{megaStoneSlugs.has(x.slug)?'超級石':itemIsBerry(x)?'樹果':'攜帶道具'}</span></span>
+      <span className="min-w-0 border-l border-white/10 pl-2 text-[10px] leading-4 text-slate-300">{x.description||'目前道具資料未提供效果說明。'}</span>
      </button>)}
     </div>{filteredItems.length===0&&<p className="p-8 text-center text-sm text-slate-400">找不到符合的道具。</p>}</div>
    </section>
