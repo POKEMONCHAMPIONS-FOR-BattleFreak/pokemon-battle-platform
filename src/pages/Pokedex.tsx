@@ -109,6 +109,8 @@ export function Pokedex() {
   const availableRoster = roster.filter(form => !isOneTimeRecruit(form) || !permanentlyRecruited.includes(form.source_slug));
 
   function drawLineup() {
+    // A round must be completed before another set of ten can be drawn.
+    if (currentRecord && !currentRecord.recruited) return;
     if (availableRoster.length === 0) return;
     const lineup = shuffle(availableRoster).slice(0, Math.min(10, availableRoster.length)).map((form) => form.source_slug);
     const record: RecruitRecord = {
@@ -134,6 +136,9 @@ export function Pokedex() {
     if (!window.confirm('確定清除全部錄用紀錄？')) return;
     setHistory([]);
     setCurrentId(null);
+    // Clearing recruitment history also resets once-only recruits to the pool.
+    setPermanentlyRecruited([]);
+    localStorage.removeItem(RECRUITED_KEY);
   }
 
   function formatDate(value: string) {
@@ -157,8 +162,8 @@ export function Pokedex() {
           </button>
         </div>
         <div className="relative mt-7 flex flex-wrap items-center gap-3">
-          <button type="button" onClick={drawLineup} disabled={availableRoster.length === 0} className="inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-5 py-3 font-bold text-slate-950 transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-50">
-            <RefreshCw size={18} /> {availableRoster.length > 0 ? `介紹 ${Math.min(10, availableRoster.length)} 隻寶可夢` : '所有寶可夢均已錄用'}
+          <button type="button" onClick={drawLineup} disabled={availableRoster.length === 0 || Boolean(currentRecord && !currentRecord.recruited)} className="inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-5 py-3 font-bold text-slate-950 transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-50">
+            <RefreshCw size={18} /> {currentRecord && !currentRecord.recruited ? '請先完成本輪錄用' : availableRoster.length > 0 ? `介紹 ${Math.min(10, availableRoster.length)} 隻寶可夢` : '所有寶可夢均已錄用'}
           </button>
           <div className="flex items-center gap-2 text-xs text-slate-400"><Users size={15}/>{availableRoster.length} 隻尚未錄用 · 已錄用 {permanentlyRecruited.length} 隻</div>
           <div className="flex items-center gap-2 text-xs text-slate-400"><Clock3 size={15}/>每輪限錄用 1 隻</div>
