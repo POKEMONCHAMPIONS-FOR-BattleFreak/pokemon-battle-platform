@@ -1,0 +1,141 @@
+import { useMemo, useState } from 'react';
+import { Activity, Calculator, Gauge, Search, Swords } from 'lucide-react';
+import rawCatalog from '../data/champions-md-catalog.json';
+
+type Form = {source_slug:string;species_name_en:string;species_name_zh_tw:string;form_name_zh_tw:string;national_dex:number;type_1:string;type_2:string|null;base_stats:Record<string,number>;ability_slugs:string[];sprite_url:string;team_selectable:boolean;regulation_status:string};
+type Entry = {slug:string;name_zh_tw:string;name_en:string;description?:string;type?:string;category?:string;power?:number|null;accuracy?:number|null;pp?:number|null;stat_up?:string;stat_down?:string};
+type Catalog = {forms:Form[];moves:Entry[];abilities:Entry[];items:Entry[];natures:Entry[];mega_stones:{species_name_en:string;item_slug:string;mega_form_slug:string}[];learnsets:Record<string,string[]>};
+const catalog=rawCatalog as unknown as Catalog;
+const roster=catalog.forms.filter(x=>x.team_selectable);
+const statKeys=['hp','atk','def','spa','spd','spe'] as const;
+type Stat=typeof statKeys[number];
+const statNames:Record<Stat,string>={hp:'HP',atk:'攻擊',def:'防禦',spa:'特攻',spd:'特防',spe:'速度'};
+const types=['normal','fire','water','electric','grass','ice','fighting','poison','ground','flying','psychic','bug','rock','ghost','dragon','dark','steel','fairy'];
+const typeZh:Record<string,string>={normal:'一般',fire:'火',water:'水',electric:'電',grass:'草',ice:'冰',fighting:'格鬥',poison:'毒',ground:'地面',flying:'飛行',psychic:'超能力',bug:'蟲',rock:'岩石',ghost:'幽靈',dragon:'龍',dark:'惡',steel:'鋼',fairy:'妖精'};
+type Side={form:string;nature:string;sp:Record<Stat,number>;item:string;ability:string;boost:Record<Stat,number>;hp:number;status:string};
+const emptySide=():Side=>({form:roster[0]?.source_slug||'',nature:'hardy',sp:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},item:'',ability:'',boost:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},hp:100,status:'normal'});
+const natures=catalog.natures;
+const getForm=(slug:string)=>catalog.forms.find(x=>x.source_slug===slug)||roster[0];
+const getNature=(slug:string)=>natures.find(x=>x.slug===slug);
+function statsFor(side:Side) {
+ const f=getForm(side.form); const n=getNature(side.nature);
+ const out={} as Record<Stat,number>;
+ for(const k of statKeys){const base=f?.base_stats?.[k]||1;const raw=k==='hp'?base+side.sp.hp+75:base+side.sp[k]+20;const nature=n?.stat_up===k?1.1:n?.stat_down===k?0.9:1;out[k]=k==='hp'?raw:Math.floor(raw*nature);}
+ return out;
+}
+const stages=(stage:number)=>stage>=0?(2+stage)/2:2/(2-stage);
+const typeChart:Record<string,Record<string,number>>={
+ normal:{rock:.5,ghost:0,steel:.5},fire:{fire:.5,water:.5,grass:2,ice:2,bug:2,rock:.5,dragon:.5,steel:2},
+ water:{fire:2,water:.5,grass:.5,ground:2,rock:2,dragon:.5},electric:{water:2,electric:.5,grass:.5,ground:0,flying:2,dragon:.5},
+ grass:{fire:.5,water:2,grass:.5,poison:.5,ground:2,flying:.5,bug:.5,rock:2,dragon:.5,steel:.5},
+ ice:{fire:.5,water:.5,grass:2,ice:.5,ground:2,flying:2,dragon:2,steel:.5},
+ fighting:{normal:2,ice:2,poison:.5,flying:.5,psychic:.5,bug:.5,rock:2,ghost:0,dark:2,steel:2,fairy:.5},
+ poison:{grass:2,poison:.5,ground:.5,rock:.5,ghost:.5,steel:0,fairy:2},
+ ground:{fire:2,electric:2,grass:.5,poison:2,flying:0,bug:.5,rock:2,steel:2},
+ flying:{electric:.5,grass:2,fighting:2,bug:2,rock:.5,steel:.5},
+ psychic:{fighting:2,poison:2,psychic:.5,dark:0,steel:.5},
+ bug:{fire:.5,grass:2,fighting:.5,poison:.5,flying:.5,psychic:2,ghost:.5,dark:2,steel:.5,fairy:.5},
+ rock:{fire:2,ice:2,fighting:.5,ground:.5,flying:2,bug:2,steel:.5},
+ ghost:{normal:0,psychic:2,ghost:2,dark:.5},dragon:{dragon:2,steel:.5,fairy:0},
+ dark:{fighting:.5,psychic:2,ghost:2,dark:.5,fairy:.5},
+ steel:{fire:.5,water:.5,electric:.5,ice:2,rock:2,fairy:2},
+ fairy:{fire:.5,fighting:2,poison:.5,dragon:2,dark:2,steel:.5}
+};
+function effectiveness(moveType:string,def:Form){return [def.type_1,def.type_2].filter(Boolean).reduce((v,t)=>v*(typeChart[moveType]?.[t!]??1),1);}
+function calcSpeed(side:Side,weather:string,tailwind:boolean,trickRoom:boolean) {
+ const f=getForm(side.form),base=statsFor(side).spe;
+ let mult=1;
+ if(side.item==='choice-scarf')mult*=1.5;
+ if(side.status==='paralysis')mult*=.5;
+ if(tailwind)mult*=2;
+ if(weather==='sun'&&side.ability==='chlorophyll')mult*=2;
+ if(weather==='rain'&&side.ability==='swift-swim')mult*=2;
+ if(weather==='sand'&&side.ability==='sand-rush')mult*=2;
+ if(weather==='snow'&&side.ability==='slush-rush')mult*=2;
+ if(side.ability==='unburden'&&!side.item)mult*=2;
+ const value=Math.floor(base*mult);
+ return {value,base,mult,form:f};
+}
+function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,terrain:string,screen:string,helping:boolean,critical:boolean) {
+ const atkForm=getForm(attacker.form),defForm=getForm(defender.form),a=statsFor(attacker),d=statsFor(defender);
+ const physical=move.category==='physical';const attackKey:Stat=physical?'atk':'spa';const defenseKey:Stat=physical?'def':'spd';
+ const attack=Math.floor(a[attackKey]*stages(attacker.boost[attackKey]));const defense=Math.max(1,Math.floor(d[defenseKey]*stages(critical&&defender.boost[defenseKey]>0?0:defender.boost[defenseKey])));
+ const power=Math.max(1,Number(move.power)||0);if(!move.power||move.category==='status')return {rolls:[],min:0,max:0,pctMin:0,pctMax:0,ko:'無直接傷害',effect:1};
+ let base=Math.floor(Math.floor(Math.floor(2*50/5+2)*power*attack/defense)/50)+2;
+ let modifier=1;
+ if(weather==='sun'&&move.type==='fire')modifier*=1.5;
+ if(weather==='sun'&&move.type==='water')modifier*=.5;
+ if(weather==='rain'&&move.type==='water')modifier*=1.5;
+ if(weather==='rain'&&move.type==='fire')modifier*=.5;
+ if(terrain==='electric'&&move.type==='electric')modifier*=1.3;
+ if(terrain==='grass'&&move.type==='grass')modifier*=1.3;
+ if(terrain==='psychic'&&move.type==='psychic')modifier*=1.3;
+ if(terrain==='misty'&&move.type==='dragon')modifier*=.5;
+ if(attacker.status==='burn'&&physical&&attacker.ability!=='guts')modifier*=.5;
+ if(screen!=='none'&&!critical)modifier*=screen==='reflect'&&physical?.5:screen==='light'&&!physical?.5:screen==='aurora'?.5:1;
+ if(helping)modifier*=1.5;
+ if(critical)modifier*=1.5;
+ const stab=[atkForm.type_1,atkForm.type_2].includes(move.type)?1.5:1;
+ const effect=effectiveness(move.type||'normal',defForm);
+ const rolls=Array.from({length:16},(_,i)=>Math.floor(Math.floor(base*stab*effect*modifier)*(.85+i*.01)));
+ const hp=statsFor(defender).hp,low=Math.min(...rolls),high=Math.max(...rolls);
+ const ko=high>=hp?(low>=hp?'確定一擊':'亂數一擊'):high*2>=hp?(low*2>=hp?'確定二擊':'亂數二擊'):high*3>=hp?(low*3>=hp?'確定三擊':'亂數三擊'):'無法三擊';
+ return {rolls,min:low,max:high,pctMin:low/hp*100,pctMax:high/hp*100,ko,effect};
+}
+function Select({value,onChange,children}:{value:string;onChange:(v:string)=>void;children:React.ReactNode}){return <select value={value} onChange={e=>onChange(e.target.value)} className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white">{children}</select>}
+function Field({label,children}:{label:string;children:React.ReactNode}){return <label className="grid gap-1 text-xs text-slate-300"><span>{label}</span>{children}</label>}
+function SidePanel({title,side,setSide,opponent}:{title:string;side:Side;setSide:(s:Side)=>void;opponent?:boolean}) {
+ const f=getForm(side.form);const actual=statsFor(side);
+ const update=(patch:Partial<Side>)=>setSide({...side,...patch});
+ const abilities=f?f.ability_slugs.map(s=>catalog.abilities.find(a=>a.slug===s)).filter(Boolean) as Entry[]:[];
+ const items=catalog.items.filter(i=>i.slug==='choice-scarf'||i.slug==='iron-ball'||i.slug==='lagging-tail'||i.slug==='power-anklet'||i.slug==='none'||!i.slug.includes('mega'));
+ return <section className="rounded-2xl border border-white/15 bg-slate-950/85 p-4 text-white">
+  <div className="mb-3 flex items-center justify-between"><h2 className="font-bold">{title}</h2><span className="rounded-full bg-cyan-300/15 px-2 py-1 text-xs text-cyan-200">{f?.form_name_zh_tw}</span></div>
+  <Field label="寶可夢形態"><Select value={side.form} onChange={v=>update({form:v,ability:getForm(v).ability_slugs[0]||''})}>{roster.map(x=><option key={x.source_slug} value={x.source_slug}>{x.species_name_zh_tw} {x.form_name_zh_tw!==x.species_name_zh_tw?'· '+x.form_name_zh_tw:''}</option>)}</Select></Field>
+  {f?.sprite_url&&<img src={f.sprite_url} alt={f.species_name_zh_tw} className="mx-auto my-2 h-24 w-24 object-contain"/>}
+  <div className="grid grid-cols-2 gap-2">
+   <Field label="性格"><Select value={side.nature} onChange={v=>update({nature:v})}>{natures.map(n=><option key={n.slug} value={n.slug}>{n.name_zh_tw}</option>)}</Select></Field>
+   <Field label="特性"><Select value={side.ability} onChange={v=>update({ability:v})}>{abilities.map(a=><option key={a.slug} value={a.slug}>{a.name_zh_tw}</option>)}</Select></Field>
+   <Field label="持有物"><Select value={side.item} onChange={v=>update({item:v})}><option value="">無</option>{items.map(i=><option key={i.slug} value={i.slug}>{i.name_zh_tw}</option>)}</Select></Field>
+   <Field label="狀態"><Select value={side.status} onChange={v=>update({status:v})}><option value="normal">正常</option><option value="burn">灼傷</option><option value="paralysis">麻痺</option></Select></Field>
+  </div>
+  <div className="mt-3 space-y-2"><div className="flex justify-between text-xs font-semibold"><span>能力值調整（SP）</span><span>{Object.values(side.sp).reduce((s,v)=>s+v,0)} / 66</span></div>
+   {statKeys.map(k=><div key={k} className="grid grid-cols-[42px_1fr_36px_42px] items-center gap-2 text-xs"><span>{statNames[k]}</span><input type="range" min="0" max={Math.min(32,66-Object.entries(side.sp).filter(([key])=>key!==k).reduce((s,[,v])=>s+v,0))} value={side.sp[k]} onChange={e=>update({sp:{...side.sp,[k]:Number(e.target.value)}})} className="w-full accent-emerald-400"/><span className="text-right tabular-nums">{side.sp[k]}</span><b className="text-right text-emerald-300">{actual[k]}</b></div>)}
+  </div>
+  <div className="mt-3 grid grid-cols-3 gap-2">{statKeys.map(k=><Field key={k} label={statNames[k]+'階級'}><Select value={String(side.boost[k])} onChange={v=>update({boost:{...side.boost,[k]:Number(v)}})}>{Array.from({length:13},(_,i)=>i-6).map(v=><option key={v} value={v}>{v>0?'+'+v:v}</option>)}</Select></Field>)}</div>
+  <Field label="目前 HP (%)"><input type="number" min="1" max="100" value={side.hp} onChange={e=>update({hp:Math.max(1,Math.min(100,Number(e.target.value)||1))})} className="rounded-lg border border-white/15 bg-slate-950 px-3 py-2"/></Field>
+ </section>;
+}
+export function BattleTools(){
+ const [tab,setTab]=useState<'speed'|'damage'>('speed');
+ const [left,setLeft]=useState<Side>(emptySide),[right,setRight]=useState<Side>(()=>({...emptySide(),form:roster[1]?.source_slug||roster[0]?.source_slug||''}));
+ const [weather,setWeather]=useState('none'),[terrain,setTerrain]=useState('none'),[tailwind,setTailwind]=useState(false),[trickRoom,setTrickRoom]=useState(false);
+ const [move,setMove]=useState('');const [screen,setScreen]=useState('none');const [helping,setHelping]=useState(false);const [critical,setCritical]=useState(false);const [query,setQuery]=useState('');
+ const leftSpeed=calcSpeed(left,weather,tailwind,trickRoom),rightSpeed=calcSpeed(right,weather,tailwind,trickRoom);
+ const speedRows=useMemo(()=>roster.map(f=>{const base=f.base_stats.spe||0;const naturesFast=natures.find(n=>n.stat_up==='spe');const natureSpeed=Math.floor((base+20)*1.1);const neutral=base+20;return {f,neutral,natureSpeed,scarf:Math.floor(natureSpeed*1.5),double: natureSpeed*2};}).sort((a,b)=>b.natureSpeed-a.natureSpeed),[]);
+ const selectedMove=catalog.moves.find(m=>m.slug===move);
+ const result=selectedMove?calculateDamage(left,right,selectedMove,weather,terrain,screen,helping,critical):null;
+ const filtered=speedRows.filter(x=>!query||[x.f.species_name_zh_tw,x.f.species_name_en,x.f.form_name_zh_tw,String(x.neutral)].join(' ').toLowerCase().includes(query.toLowerCase()));
+ const speedOrder=trickRoom?leftSpeed.value===rightSpeed.value?'同速':leftSpeed.value<rightSpeed.value?'我方先手':'對方先手':leftSpeed.value===rightSpeed.value?'同速':leftSpeed.value>rightSpeed.value?'我方先手':'對方先手';
+ return <div className="space-y-5">
+  <header><p className="text-xs font-bold tracking-[.2em] text-cyan-300">BATTLE ANALYSIS</p><h1 className="mt-2 text-3xl font-black">速度線與傷害計算</h1><p className="mt-2 text-sm text-slate-400">使用 M-D 圖鑑資料進行即時計算；不會寫入資料庫。</p></header>
+  <div className="flex flex-wrap gap-2">{([{id:'speed',label:'速度線',icon:Gauge},{id:'damage',label:'傷害計算',icon:Swords}] as const).map(t=><button key={t.id} onClick={()=>setTab(t.id)} className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold ${tab===t.id?'bg-cyan-300 text-slate-950':'border border-white/15 bg-slate-900 text-slate-300'}`}><t.icon size={16}/>{t.label}</button>)}</div>
+  <div className="grid gap-4 xl:grid-cols-2"><SidePanel title="我方" side={left} setSide={setLeft}/><SidePanel title="對方" side={right} setSide={setRight}/></div>
+  <section className="rounded-2xl border border-white/15 bg-slate-950/85 p-4">
+   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <Field label="天氣"><Select value={weather} onChange={setWeather}><option value="none">無天氣</option><option value="sun">大晴天</option><option value="rain">下雨</option><option value="sand">沙暴</option><option value="snow">下雪</option></Select></Field>
+    <Field label="場地"><Select value={terrain} onChange={setTerrain}><option value="none">無場地</option><option value="electric">電氣場地</option><option value="grass">青草場地</option><option value="psychic">精神場地</option><option value="misty">薄霧場地</option></Select></Field>
+    <Field label="速度狀態"><Select value={tailwind?'tailwind':trickRoom?'trick':'normal'} onChange={v=>{setTailwind(v==='tailwind');setTrickRoom(v==='trick')}}><option value="normal">正常</option><option value="tailwind">我方順風</option><option value="trick">戲法空間</option></Select></Field>
+    {tab==='damage'&&<Field label="減傷壁"><Select value={screen} onChange={setScreen}><option value="none">無</option><option value="reflect">反射壁</option><option value="light">光牆</option><option value="aurora">極光幕</option></Select></Field>}
+   </div>
+   {tab==='speed'?<div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-slate-900 p-3"><p className="text-xs text-slate-400">我方最終速度</p><p className="mt-1 text-2xl font-black text-emerald-300">{leftSpeed.value}</p><p className="text-xs text-slate-500">基礎實數 {leftSpeed.base} · ×{leftSpeed.mult}</p></div><div className="rounded-xl bg-slate-900 p-3"><p className="text-xs text-slate-400">對方最終速度</p><p className="mt-1 text-2xl font-black text-rose-300">{rightSpeed.value}</p><p className="text-xs text-slate-500">基礎實數 {rightSpeed.base} · ×{rightSpeed.mult}</p></div><div className="rounded-xl bg-slate-900 p-3"><p className="text-xs text-slate-400">行動順序</p><p className="mt-1 text-xl font-black">{speedOrder}</p><p className="text-xs text-slate-500">{trickRoom?'戲法空間反轉速度順序':'速度較高者先行'}</p></div></div>:
+   <div className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_260px]">
+    <Field label="我方使用招式"><Select value={move} onChange={setMove}><option value="">選擇招式</option>{catalog.moves.filter(m=>(catalog.learnsets[left.form]||[]).includes(m.slug)).map(m=><option key={m.slug} value={m.slug}>{m.name_zh_tw} · {typeZh[m.type||'']||m.type} · {m.category==='physical'?'物理':m.category==='special'?'特殊':'變化'} · {m.power??'—'}</option>)}</Select></Field>
+    <div className="flex flex-wrap items-end gap-3 text-xs"><label className="flex items-center gap-2"><input type="checkbox" checked={helping} onChange={e=>setHelping(e.target.checked)}/>幫助</label><label className="flex items-center gap-2"><input type="checkbox" checked={critical} onChange={e=>setCritical(e.target.checked)}/>要害</label></div>
+    {selectedMove&&result&&<div className="md:col-span-2 rounded-xl border border-white/10 bg-slate-900 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-lg font-bold">{selectedMove.name_zh_tw}</h3><p className="text-xs text-slate-400">{typeZh[selectedMove.type||'']||selectedMove.type}／{selectedMove.category==='physical'?'物理':selectedMove.category==='special'?'特殊':'變化'}／威力 {selectedMove.power??'—'}</p></div><span className="rounded-lg bg-cyan-300/15 px-3 py-2 text-sm text-cyan-200">{result.ko}</span></div><p className="mt-3 text-2xl font-black">{result.min}–{result.max} <span className="text-sm font-normal text-slate-400">傷害</span></p><p className="text-sm text-slate-300">{result.pctMin.toFixed(1)}%–{result.pctMax.toFixed(1)}% HP</p><div className="mt-3 h-3 overflow-hidden rounded-full bg-slate-700"><div className="h-full rounded-full bg-rose-400" style={{width:`${Math.min(100,result.pctMax)}%`}}/></div><p className="mt-2 text-xs text-slate-500">屬性相性 ×{result.effect} · 16 段傷害亂數</p></div>}
+   </div>}
+  </section>
+  {tab==='speed'&&<section className="rounded-2xl border border-white/15 bg-slate-950/85 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">M-D 速度線列表</h2><p className="text-xs text-slate-400">以 50 級、速度個性、SP 0 的基準速度排序；另列圍巾與雙倍速度參考。</p></div><div className="relative"><Search size={15} className="absolute left-3 top-2.5 text-slate-500"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜尋寶可夢" className="rounded-lg border border-white/15 bg-slate-900 py-2 pl-9 pr-3 text-sm"/></div></div><div className="mt-3 overflow-x-auto"><table className="w-full min-w-[600px] text-left text-sm"><thead className="text-xs text-slate-400"><tr><th className="p-2">寶可夢</th><th className="p-2">基礎速度</th><th className="p-2">極速</th><th className="p-2">講究圍巾</th><th className="p-2">速度 ×2</th></tr></thead><tbody>{filtered.map(x=><tr key={x.f.source_slug} className="border-t border-white/10"><td className="p-2"><div className="flex items-center gap-2">{x.f.sprite_url&&<img src={x.f.sprite_url} className="h-9 w-9 object-contain" alt=""/>}<span>{x.f.form_name_zh_tw}</span></div></td><td className="p-2 tabular-nums">{x.neutral}</td><td className="p-2 font-semibold text-emerald-300 tabular-nums">{x.natureSpeed}</td><td className="p-2 tabular-nums">{x.scarf}</td><td className="p-2 tabular-nums">{x.double}</td></tr>)}</tbody></table></div></section>}
+  <p className="text-xs leading-6 text-slate-500">計算說明：目前版本為通用第九世代傷害公式的初版估算，部分 Champions 專屬效果、特性、道具、招式例外及雙打場上修正尚未全部納入；請勿將未驗證項目視為官方精確結果。</p>
+ </div>;
+}
