@@ -12,5 +12,5 @@ const catalogue = JSON.parse(readFileSync(target, 'utf8'));
 const selected = catalogue.forms.filter(x => x.team_selectable);
 const keys = /rotom|flabebe|floette|florges|alcremie|sinistea|polteageist|pumpkaboo|gourgeist|squawkabilly|tauros|tatsugiri|sinistcha|milcery/i;
 console.log('ROSTER_COUNT', selected.length);
-for (const x of selected.filter(x => keys.test([x.source_slug,x.species_name_zh_tw,x.form_name_zh_tw].join(' ')))) console.log('ROSTER_FORM', JSON.stringify({slug:x.source_slug,name:x.species_name_zh_tw,form:x.form_name_zh_tw}));
+for (const x of catalogue.forms.filter(x => keys.test([x.source_slug,x.species_name_zh_tw,x.form_name_zh_tw].join(' ')))) console.log('ROSTER_FORM', JSON.stringify({slug:x.source_slug,name:x.species_name_zh_tw,form:x.form_name_zh_tw}));
 console.log('Prepared Pokémon Champions M-D catalogue.');
