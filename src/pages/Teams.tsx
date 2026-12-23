@@ -286,6 +286,7 @@ export function Teams() {
       </div>})}</div>
       {!activeForm&&<p className="mt-2 text-xs text-slate-500">先選擇寶可夢形態，才會顯示該形態的合法招式與特性。</p>}
      </div>
+     <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><span className="text-slate-400">隊伍已填寫</span><strong className="text-white">{filled} / 6</strong><span className="text-slate-400">重複道具</span><strong className={duplicateItems.length?'text-rose-300':'text-emerald-300'}>{duplicateItems.length?'有':'無'}</strong></div>{duplicateItems.length>0&&<p className="mt-1 text-xs text-rose-300">道具不可重複：{[...new Set(duplicateItems)].map(x=>catalog.items.find(i=>i.slug===x)?.name_zh_tw||x).join('、')}</p>}{current?.latest&&<p className="mt-2 text-xs text-slate-500">目前選擇：版本 {current.latest.version} · {new Date(current.latest.created_at).toLocaleString('zh-TW')}</p>}</div>
     </div>
 
 
