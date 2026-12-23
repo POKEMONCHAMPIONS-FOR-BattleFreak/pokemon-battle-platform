@@ -315,7 +315,7 @@ export function Teams() {
      <div className="flex flex-wrap gap-2">{[['all','全部'],['mega','超級石'],['held','攜帶道具'],['berry','樹果']].map(([key,label])=><button key={key} onClick={()=>setItemCategory(key as typeof itemCategory)} className={'rounded-full border px-3 py-2 text-xs font-bold '+(itemCategory===key?'border-cyan-300 bg-cyan-300 text-slate-950':'border-white/15 bg-slate-900 text-slate-300')}>{label}</button>)}</div>
      <p className="text-xs text-slate-400">符合條件：{filteredItems.length} 件。超級石固定優先排列；只顯示目前寶可夢可使用的超級石。</p>
     </div>
-    <div className="min-h-0 flex-1 overflow-y-auto p-3"><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="min-h-0 flex-1 overflow-y-auto p-3"><div className="grid gap-2 lg:grid-cols-2">
      <button onClick={()=>{updateSlot('item','');setShowItemPicker(false);}} className="flex items-center gap-3 rounded-xl border border-dashed border-white/20 bg-slate-900 p-3 text-left hover:border-cyan-300"><span className="flex h-12 w-12 items-center justify-center text-xl">－</span><span className="text-sm font-bold">不攜帶道具</span></button>
      {filteredItems.map(x=><button key={x.slug} onClick={()=>{updateSlot('item',x.slug);setShowItemPicker(false);}} className={'grid min-w-0 grid-cols-[44px_minmax(100px,.85fr)_minmax(0,1.15fr)] items-center gap-2 rounded-xl border bg-slate-900 p-3 text-left hover:border-cyan-300 '+(active.item===x.slug?'border-cyan-300':'border-white/10')}>
       <img src={`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${x.slug}.png`} alt="" loading="lazy" className="h-11 w-11 shrink-0 object-contain" onError={e=>{e.currentTarget.style.visibility='hidden';}}/>
