@@ -9,12 +9,18 @@ const target = resolve(root, 'src/data/champions-md-catalog.json');
 mkdirSync(dirname(target), { recursive: true });
 writeFileSync(target, gunzipSync(readFileSync(source)));
 const catalogue = JSON.parse(readFileSync(target, 'utf8'));
-const selectable = catalogue.forms.filter((form) => form.team_selectable);
+const byStatus = catalogue.forms.reduce((out, form) => {
+  const status = form.regulation_status || 'missing';
+  out[status] = (out[status] || 0) + 1;
+  return out;
+}, {});
 const excluded = catalogue.forms.filter((form) => !form.team_selectable);
-console.log(JSON.stringify({
-  forms: catalogue.forms.length,
-  selectable: selectable.length,
-  excluded: excluded.map((form) => ({ slug: form.source_slug, name: form.form_name_zh_tw, species: form.species_name_en, dex: form.national_dex, status: form.regulation_status })),
-  special: selectable.filter((form) => /rotom|flabebe|floette|florges|alcremie|sinistea|polteageist|pumpkaboo|gourgeist|squawkabilly|tauros|tatsugiri|sinistcha/i.test(form.source_slug + ' ' + form.species_name_en)).map((form) => ({ slug: form.source_slug, name: form.form_name_zh_tw, species: form.species_name_en }))
-}, null, 2));
+const special = catalogue.forms.filter((form) => /rotom|flabebe|floette|florges|alcremie|sinistea|polteageist|pumpkaboo|gourgeist|squawkabilly|tauros|tatsugiri|sinistcha|milcery/i.test(form.source_slug + ' ' + form.species_name_en));
+console.log('CATALOG_AUDIT ' + JSON.stringify({
+  totalForms: catalogue.forms.length,
+  selectable: catalogue.forms.filter((form) => form.team_selectable).length,
+  byStatus,
+  excluded: excluded.map((form) => [form.source_slug, form.form_name_zh_tw, form.regulation_status]),
+  special: special.map((form) => [form.source_slug, form.form_name_zh_tw, form.team_selectable, form.regulation_status])
+}));
 console.log('Prepared Pokémon Champions M-D catalogue.');
