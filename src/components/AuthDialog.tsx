@@ -10,6 +10,7 @@ export function AuthDialog({ onClose }: AuthDialogProps) {
   const { signIn, signUp } = useAuth();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [username, setUsername] = useState('');
+  const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -26,7 +27,8 @@ export function AuthDialog({ onClose }: AuthDialogProps) {
         await signIn(username, password);
         onClose();
       } else {
-        const result = await signUp(username, password);
+        if (!displayName.trim()) throw new Error('請輸入公開顯示暱稱。');
+        const result = await signUp(username, password, displayName.trim());
         if (result.confirmationRequired) {
           setNotice('帳號已建立，但目前 Supabase 仍要求 Email 確認。請先關閉 Authentication 的 Confirm Email；由於本平台不收集信箱，這個尚未確認的帳號需要在 Supabase Auth → Users 刪除後重新註冊。');
         } else {
@@ -79,6 +81,11 @@ export function AuthDialog({ onClose }: AuthDialogProps) {
             />
             <span className="mt-2 block text-xs text-slate-500">3～24 個英文字母、數字或底線；不區分大小寫。</span>
           </label>
+          {mode === 'signup' && <label className="block text-sm text-slate-300">
+            公開顯示暱稱
+            <input value={displayName} onChange={(event) => setDisplayName(event.target.value)} required minLength={1} maxLength={24} autoComplete="nickname" className="mt-2 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-3 text-white outline-none focus:border-cyan-300" placeholder="例如：寶可夢訓練家" />
+            <span className="mt-2 block text-xs text-slate-500">可使用中文、英文及數字，最多 24 個字元；其他選手會看到這個名稱。</span>
+          </label>}
           <label className="block text-sm text-slate-300">
             密碼
             <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={8} autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} className="mt-2 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-3 text-white outline-none focus:border-cyan-300" placeholder="至少 8 個字元" />
