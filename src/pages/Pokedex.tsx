@@ -84,7 +84,7 @@ export function Pokedex() {
   const filteredRoster = useMemo(() => {
     const q=formSearch.trim().toLowerCase();
     return roster.filter(form => {
-      const learnset=catalog.learnsets?.[form.source_slug] || [];
+      const learnset=catalog.learnsets?.[(form as CatalogForm & { base_slug?: string }).base_slug || form.source_slug] || [];
       if(activeCriteria.includes('type') && selectedTypes.length && !selectedTypes.some(type => [form.type_1,form.type_2].filter(Boolean).map(toTypeZh).includes(type))) return false;
       if(activeCriteria.includes('ability') && selectedAbilities.length && !selectedAbilities.some(slug => form.ability_slugs.includes(slug))) return false;
       if(activeCriteria.includes('move') && selectedMoves.length && !selectedMoves.every(slug => learnset.includes(slug))) return false;
