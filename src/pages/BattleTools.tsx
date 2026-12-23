@@ -1,10 +1,27 @@
 import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import rawCatalog from '../data/champions-md-catalog.json';
+import rawMoveMechanics from '../data/move-mechanics.json';
 
 type Form = {source_slug:string;species_name_en:string;species_name_zh_tw:string;form_name_zh_tw:string;national_dex:number;type_1:string;type_2:string|null;base_stats:Record<string,number>;ability_slugs:string[];sprite_url:string;team_selectable:boolean;regulation_status:string};
 type Entry = {slug:string;name_zh_tw:string;name_en:string;description?:string;type?:string;category?:string;power?:number|null;accuracy?:number|null;pp?:number|null;stat_up?:string;stat_down?:string};
 type Catalog = {forms:Form[];moves:Entry[];abilities:Entry[];items:Entry[];natures:Entry[];mega_stones:{species_name_en:string;item_slug:string;mega_form_slug:string}[];learnsets:Record<string,string[]>};
+type MoveMechanic = {flags:Record<string,boolean>;hasSecondary:boolean;secondaryChance:number|null;recoil:[number,number]|null;drain:[number,number]|null};
+const moveMechanics=(rawMoveMechanics as {moves:Record<string,MoveMechanic>}).moves;
+const moveId=(slug:string)=>slug.toLowerCase().replace(/[^a-z0-9]/g,'');
+const getMoveMechanic=(move:Entry)=>moveMechanics[moveId(move.slug)]||{flags:{},hasSecondary:false,secondaryChance:null,recoil:null,drain:null};
+function getEffectiveMoveType(move:Entry,ability:string){
+ const original=move.type||'normal',flags=getMoveMechanic(move).flags;
+ if(ability==='liquid-voice'&&flags.sound)return 'water';
+ if(ability==='normalize')return 'normal';
+ if(original==='normal'){
+  if(ability==='pixilate')return 'fairy';
+  if(ability==='aerilate')return 'flying';
+  if(ability==='refrigerate')return 'ice';
+  if(ability==='galvanize')return 'electric';
+ }
+ return original;
+}
 const catalog=rawCatalog as unknown as Catalog;
 const roster=catalog.forms.filter(x=>x.team_selectable);
 const statKeys=['hp','atk','def','spa','spd','spe'] as const;
@@ -59,10 +76,11 @@ function calcSpeed(side:Side,weather:string,tailwind:boolean) {
 }
 function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,terrain:string,screen:string,helping:boolean,critical:boolean) {
  const atkForm=getForm(attacker),defForm=getForm(defender),a=statsFor(attacker),d=statsFor(defender);
+ const ability=attacker.ability, mechanic=getMoveMechanic(move), flags=mechanic.flags;
+ const moveType=getEffectiveMoveType(move,ability);
  const physical=move.category==='physical';const attackKey:Stat=physical?'atk':'spa';const defenseKey:Stat=physical?'def':'spd';
  let attack=Math.floor(a[attackKey]*stages(attacker.boost[attackKey]));
- const ability=attacker.ability;
- if(ability==='huge-power'||ability==='pure-power')attack*=2;
+  if(ability==='huge-power'||ability==='pure-power')attack*=2;
  if(ability==='hustle'&&physical)attack=Math.floor(attack*1.5);
  if(ability==='guts'&&attacker.status!=='normal'&&physical)attack=Math.floor(attack*1.5);
  if(ability==='solar-power'&&!physical&&weather==='sun')attack=Math.floor(attack*1.5);
@@ -70,65 +88,56 @@ function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,t
  const power=Math.max(1,Number(move.power)||0);if(!move.power||move.category==='status')return {rolls:[],min:0,max:0,pctMin:0,pctMax:0,ko:'無直接傷害',effect:1};
  let base=Math.floor(Math.floor(Math.floor(2*50/5+2)*power*attack/defense)/50)+2;
  let modifier=1;
- if(weather==='sun'&&move.type==='fire')modifier*=1.5;
- if(weather==='sun'&&move.type==='water')modifier*=.5;
- if(weather==='rain'&&move.type==='water')modifier*=1.5;
- if(weather==='rain'&&move.type==='fire')modifier*=.5;
- if(terrain==='electric'&&move.type==='electric')modifier*=1.3;
- if(terrain==='grass'&&move.type==='grass')modifier*=1.3;
- if(terrain==='psychic'&&move.type==='psychic')modifier*=1.3;
- if(terrain==='misty'&&move.type==='dragon')modifier*=.5;
+ if(weather==='sun'&&moveType==='fire')modifier*=1.5;
+ if(weather==='sun'&&moveType==='water')modifier*=.5;
+ if(weather==='rain'&&moveType==='water')modifier*=1.5;
+ if(weather==='rain'&&moveType==='fire')modifier*=.5;
+ if(terrain==='electric'&&moveType==='electric')modifier*=1.3;
+ if(terrain==='grass'&&moveType==='grass')modifier*=1.3;
+ if(terrain==='psychic'&&moveType==='psychic')modifier*=1.3;
+ if(terrain==='misty'&&moveType==='dragon')modifier*=.5;
  if(attacker.status==='burn'&&physical&&attacker.ability!=='guts')modifier*=.5;
- // Ability-based move damage modifiers (Champions / main-series documented effects).
- const moveSlug=move.slug||'';
- const isContact=/contact|tackle|punch|kick|claw|fang|bite|slash|cut|strike|smash|crush|hammer|headbutt|body-press/i.test(moveSlug);
- const isPunch=/punch|mach-punch|bullet-punch|ice-punch|fire-punch|thunder-punch|drain-punch|power-up-punch|jet-punch|rage-fist/i.test(moveSlug);
- const isBite=/bite|crunch|jaw-lock|fishious-rend|hyper-fang|psychic-fangs/i.test(moveSlug);
- const isPulse=/pulse|aura-sphere|dark-pulse|dragon-pulse|water-pulse|terrain-pulse/i.test(moveSlug);
- const isSound=/sound|boomburst|hyper-voice|overdrive|snarl|bug-buzz|sparkling-aria|relic-song/i.test(moveSlug);
- const isSlicing=/slash|blade|cut|leaf-blade|air-slash|aqua-cutter|kowtow-cleave|psyblade|ceaseless-edge|mighty-cleave/i.test(moveSlug);
- const isRecoil=/flare-blitz|brave-bird|wild-charge|double-edge|head-smash|wood-hammer|volt-tackle|take-down|submission/i.test(moveSlug);
- const isSecondary=/burn|freeze|paraly|poison|flinch|lower|drop|confus|status|scald|moonblast|shadow-ball|energy-ball|thunderbolt|ice-beam/i.test(moveSlug);
- if(ability==='tough-claws'&&isContact)modifier*=1.3;
- if(ability==='strong-jaw'&&isBite)modifier*=1.5;
- if(ability==='iron-fist'&&isPunch)modifier*=1.2;
- if(ability==='reckless'&&isRecoil)modifier*=1.2;
- if(ability==='sheer-force'&&isSecondary)modifier*=1.3;
+ // Ability modifiers are driven by explicit move metadata, never by move-name guesses.
+ if(ability==='tough-claws'&&flags.contact)modifier*=1.3;
+ if(ability==='strong-jaw'&&flags.bite)modifier*=1.5;
+ if(ability==='iron-fist'&&flags.punch)modifier*=1.2;
+ if(ability==='reckless'&&mechanic.recoil)modifier*=1.2;
+ if(ability==='sheer-force'&&mechanic.hasSecondary&&mechanic.secondaryChance!==0)modifier*=1.3;
  if(ability==='technician'&&power<=60)modifier*=1.5;
- if(ability==='sharpness'&&isSlicing)modifier*=1.5;
- if(ability==='mega-launcher'&&isPulse)modifier*=1.5;
- if(ability==='punk-rock'&&isSound)modifier*=1.3;
- if(ability==='sand-force'&&weather==='sand'&&['rock','ground','steel'].includes(move.type||''))modifier*=1.3;
- if(ability==='adaptability'&&[atkForm.type_1,atkForm.type_2].includes(move.type||''))modifier*=2/1.5;
- if(ability==='neuroforce'&&effectiveness(move.type||'normal',defForm)>1)modifier*=1.25;
+ if(ability==='sharpness'&&flags.slicing)modifier*=1.5;
+ if(ability==='mega-launcher'&&flags.pulse)modifier*=1.5;
+ if(ability==='punk-rock'&&flags.sound)modifier*=1.3;
+ if(ability==='sand-force'&&weather==='sand'&&['rock','ground','steel'].includes(moveType))modifier*=1.3;
+ if(ability==='adaptability'&&[atkForm.type_1,atkForm.type_2].includes(moveType))modifier*=2/1.5;
+ if(ability==='neuroforce'&&effectiveness(moveType,defForm)>1)modifier*=1.25;
  if(ability==='sniper'&&critical)modifier*=1.5;
  if(ability==='flare-boost'&&!physical&&attacker.status==='burn')modifier*=1.5;
  if(ability==='toxic-boost'&&physical&&attacker.status==='poison')modifier*=1.5;
- if(ability==='water-bubble'&&move.type==='water')modifier*=2;
- if(ability==='steelworker'&&move.type==='steel')modifier*=1.5;
- if(ability==='transistor'&&move.type==='electric')modifier*=1.3;
- if(ability==='dragon-maw'&&move.type==='dragon')modifier*=1.5;
- if(ability==='rocky-payload'&&move.type==='rock')modifier*=1.5;
- if(ability==='thick-fat'&&false)modifier*=1;
+ if(ability==='water-bubble'&&moveType==='water')modifier*=2;
+ if(ability==='steelworker'&&moveType==='steel')modifier*=1.5;
+ if(ability==='transistor'&&moveType==='electric')modifier*=1.3;
+ if(ability==='dragon-maw'&&moveType==='dragon')modifier*=1.5;
+ if(ability==='rocky-payload'&&moveType==='rock')modifier*=1.5;
+ if(ability==='aerilate'&&moveType==='normal'||ability==='pixilate'&&moveType==='normal'||ability==='refrigerate'&&moveType==='normal'||ability==='galvanize'&&moveType==='normal'||ability==='normalize'&&moveType!=='normal')modifier*=1.2;
  const item=attacker.item;
  if(physical&&item==='choice-band')modifier*=1.5;
  if(!physical&&item==='choice-specs')modifier*=1.5;
  if(item==='life-orb')modifier*=1.3;
- if(item==='expert-belt'&&effectiveness(move.type||'normal',defForm)>1)modifier*=1.2;
+ if(item==='expert-belt'&&effectiveness(moveType||'normal',defForm)>1)modifier*=1.2;
  if(physical&&item==='muscle-band')modifier*=1.1;
  if(!physical&&item==='wise-glasses')modifier*=1.1;
  const typeBoostItems:Record<string,string>={charcoal:'fire','mystic-water':'water',magnet:'electric','miracle-seed':'grass','never-melt-ice':'ice','black-belt':'fighting','poison-barb':'poison','soft-sand':'ground','sharp-beak':'flying','twisted-spoon':'psychic','silver-powder':'bug','hard-stone':'rock','spell-tag':'ghost','dragon-fang':'dragon','black-glasses':'dark','metal-coat':'steel','silk-scarf':'normal','pixie-plate':'fairy','draco-plate':'dragon','dread-plate':'dark','earth-plate':'ground','fist-plate':'fighting','flame-plate':'fire','icicle-plate':'ice','insect-plate':'bug','iron-plate':'steel','meadow-plate':'grass','mind-plate':'psychic','sky-plate':'flying','splash-plate':'water','spooky-plate':'ghost','stone-plate':'rock','toxic-plate':'poison','zap-plate':'electric'};
- if(typeBoostItems[item]===move.type)modifier*=1.2;
- if(item==='adamant-orb'&&attacker.form.includes('dialga')&&['steel','dragon'].includes(move.type||''))modifier*=1.2;
- if(item==='lustrous-orb'&&attacker.form.includes('palkia')&&['water','dragon'].includes(move.type||''))modifier*=1.2;
- if(item==='griseous-orb'&&attacker.form.includes('giratina')&&['ghost','dragon'].includes(move.type||''))modifier*=1.2;
+ if(typeBoostItems[item]===moveType)modifier*=1.2;
+ if(item==='adamant-orb'&&attacker.form.includes('dialga')&&['steel','dragon'].includes(moveType||''))modifier*=1.2;
+ if(item==='lustrous-orb'&&attacker.form.includes('palkia')&&['water','dragon'].includes(moveType||''))modifier*=1.2;
+ if(item==='griseous-orb'&&attacker.form.includes('giratina')&&['ghost','dragon'].includes(moveType||''))modifier*=1.2;
  const resistanceBerryTypes:Record<string,string>={ 'occa-berry':'fire','passho-berry':'water','wacan-berry':'electric','rindo-berry':'grass','yache-berry':'ice','chople-berry':'fighting','kebia-berry':'poison','shuca-berry':'ground','coba-berry':'flying','payapa-berry':'psychic','tanga-berry':'bug','charti-berry':'rock','kasib-berry':'ghost','haban-berry':'dragon','colbur-berry':'dark','babiri-berry':'steel','roseli-berry':'fairy','chilan-berry':'normal'};
- if(resistanceBerryTypes[defender.item]===move.type&&effectiveness(move.type||'normal',defForm)>1)modifier*=.5;
+ if(resistanceBerryTypes[defender.item]===moveType&&effectiveness(moveType||'normal',defForm)>1)modifier*=.5;
  if(screen!=='none'&&!critical)modifier*=screen==='reflect'&&physical?.5:screen==='light'&&!physical?.5:screen==='aurora'?.5:1;
  if(helping)modifier*=1.5;
  if(critical)modifier*=1.5;
- const stab=[atkForm.type_1,atkForm.type_2].includes(move.type||'')?1.5:1;
- const effect=effectiveness(move.type||'normal',defForm);
+ const stab=[atkForm.type_1,atkForm.type_2].includes(moveType||'')?1.5:1;
+ const effect=effectiveness(moveType||'normal',defForm);
  const rolls=Array.from({length:16},(_,i)=>Math.floor(Math.floor(base*stab*effect*modifier)*(.85+i*.01)));
  const hp=statsFor(defender).hp,low=Math.min(...rolls),high=Math.max(...rolls);
  const ko=high>=hp?(low>=hp?'確定一擊':'亂數一擊'):high*2>=hp?(low*2>=hp?'確定二擊':'亂數二擊'):high*3>=hp?(low*3>=hp?'確定三擊':'亂數三擊'):'無法三擊';
@@ -170,7 +179,7 @@ function SidePanel({title,side,setSide,mode,damageResults}:{title:string;side:Si
   <div className="text-xs text-slate-300"><span>寶可夢</span><button type="button" onClick={()=>{setPokemonQuery("");setSelectedTypes([]);setPickerOpen(true);}} className="mt-1 flex w-full items-center gap-3 rounded-xl border border-white/15 bg-slate-900 p-3 text-left hover:border-cyan-300">{f?.sprite_url&&<img src={f.sprite_url} alt="" className="h-14 w-14 object-contain"/>}<span className="min-w-0 flex-1"><strong className="block text-sm text-white">{f?.form_name_zh_tw||"選擇寶可夢"}</strong><span className="text-[10px] text-slate-400">{f?.species_name_en||"搜尋名稱或依屬性篩選"}</span><span className="mt-1 flex gap-1">{[f?.type_1,f?.type_2].filter(Boolean).map(t=><span key={t} className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style={{background:typeColors[t||""]||"#777"}}>{typeLabels[t||""]||t}</span>)}</span></span><span className="rounded-lg bg-cyan-300 px-3 py-2 text-xs font-bold text-slate-950">選擇</span></button></div>
   {megaStone&&<label className="mt-2 flex items-center gap-2 rounded-lg border border-fuchsia-300/20 bg-fuchsia-300/5 p-2 text-xs text-fuchsia-100"><input type="checkbox" checked={side.mega} onChange={e=>{const nextMega=e.target.checked;const target=nextMega?catalog.forms.find(x=>x.source_slug===megaStone.mega_form_slug):catalog.forms.find(x=>x.source_slug===side.form);update({mega:nextMega,item:"",ability:target?.ability_slugs[0]||"",moves:side.moves});}}/>啟用 Mega 進化</label>}
   {pickerOpen&&<div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#07101f]/85 p-3 backdrop-blur-sm" onMouseDown={e=>{if(e.target===e.currentTarget)setPickerOpen(false);}}><section className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-cyan-300/25 bg-[#0b1730] text-white shadow-2xl"><header className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div><p className="text-[10px] font-bold tracking-[.2em] text-cyan-300">POKÉMON SELECTOR</p><h3 className="text-lg font-black">選擇寶可夢</h3></div><button type="button" onClick={()=>setPickerOpen(false)} className="rounded-lg px-3 py-2 text-sm text-slate-300">關閉 ✕</button></header><div className="space-y-3 border-b border-white/10 p-4"><input autoFocus value={pokemonQuery} onChange={e=>setPokemonQuery(e.target.value)} placeholder="搜尋中文、英文名稱、圖鑑編號或形態…" className="w-full rounded-xl border border-white/15 bg-slate-950 px-4 py-3 text-sm text-white outline-none focus:border-cyan-300"/><div><div className="mb-2 flex items-center justify-between"><span className="text-xs font-bold text-slate-300">屬性篩選（可複選）</span><button type="button" onClick={()=>setSelectedTypes([])} className="text-xs text-cyan-200">清除篩選</button></div><div className="flex flex-wrap gap-1.5">{Object.entries(typeLabels).map(([key,label])=><button key={key} type="button" onClick={()=>setSelectedTypes(old=>old.includes(key)?old.filter(x=>x!==key):[...old,key])} className={"rounded-full border px-3 py-1.5 text-xs font-semibold "+(selectedTypes.includes(key)?"border-cyan-300 bg-cyan-300 text-slate-950":"border-white/15 bg-slate-900 text-slate-300")}>{label}</button>)}</div></div><p className="text-xs text-slate-400">符合條件：{pickerForms.length} 隻 · {selectedTypes.length?selectedTypes.map(t=>typeLabels[t]).join(" + "):"全部屬性"}</p></div><div className="min-h-0 flex-1 overflow-y-auto p-3"><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{pickerForms.map(x=><button key={x.source_slug} type="button" onClick={()=>{update({form:x.source_slug,mega:false,item:"",ability:x.ability_slugs[0]||"",moves:["","","",""]});setPickerOpen(false);}} className="flex min-w-0 items-center gap-3 rounded-xl border border-white/10 bg-slate-900 p-3 text-left hover:border-cyan-300"><img src={x.sprite_url} alt="" loading="lazy" className="h-16 w-16 shrink-0 object-contain"/><span className="min-w-0 flex-1"><span className="block text-[10px] text-slate-500">No. {String(x.national_dex).padStart(3,"0")}</span><strong className="block truncate text-sm">{x.form_name_zh_tw}</strong><span className="block truncate text-[10px] text-slate-400">{x.species_name_en}</span><span className="mt-1 flex gap-1">{[x.type_1,x.type_2].filter(Boolean).map(t=><span key={t} className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style={{background:typeColors[t||""]||"#777"}}>{typeLabels[t||""]||t}</span>)}</span></span></button>)}</div>{pickerForms.length===0&&<p className="p-8 text-center text-sm text-slate-400">沒有符合條件的寶可夢。</p>}</div></section></div>}
-  {movePickerSlot!==null&&<div className="fixed inset-0 z-[130] flex items-center justify-center bg-[#07101f]/85 p-3 backdrop-blur-sm" onMouseDown={e=>{if(e.target===e.currentTarget)setMovePickerSlot(null);}}><section className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-cyan-300/25 bg-[#0b1730] text-white"><header className="flex items-center justify-between border-b border-white/10 px-4 py-3"><h3 className="font-black">選擇招式 · 第 {movePickerSlot+1} 招</h3><button type="button" onClick={()=>setMovePickerSlot(null)} className="text-sm text-slate-300">關閉 ✕</button></header><div className="border-b border-white/10 p-3"><div className="mb-2 flex items-center justify-between text-xs"><span>招式屬性篩選（可複選）</span><button type="button" onClick={()=>setSelectedMoveTypes([])} className="text-cyan-200">清除</button></div><div className="flex flex-wrap gap-1.5">{Object.entries(typeLabels).map(([key,label])=><button key={key} type="button" onClick={()=>setSelectedMoveTypes(old=>old.includes(key)?old.filter(x=>x!==key):[...old,key])} className={"rounded-full border px-3 py-1.5 text-xs "+(selectedMoveTypes.includes(key)?"border-cyan-300 bg-cyan-300 text-slate-950":"border-white/15 bg-slate-900 text-slate-300")}>{label}</button>)}</div><p className="mt-2 text-xs text-slate-400">符合條件：{availableMoves.length} 招 · 僅顯示目前寶可夢可學的傷害招式</p></div><div className="min-h-0 flex-1 overflow-y-auto p-3"><div className="grid gap-2 sm:grid-cols-2">{availableMoves.map(m=><button key={m.slug} type="button" onClick={()=>{update({moves:side.moves.map((x,j)=>j===movePickerSlot?m.slug:x)});setMovePickerSlot(null);}} className="rounded-xl border border-white/10 bg-slate-900 p-3 text-left hover:border-cyan-300"><div className="flex items-center justify-between gap-2"><strong>{m.name_zh_tw}</strong><span className="rounded-full px-2 py-1 text-[10px] text-white" style={{background:"#64748b"}}>{typeZh[m.type||""]||m.type}</span></div><p className="mt-1 text-[10px] text-slate-400">{m.name_en}</p><p className="mt-2 text-xs text-slate-300">{m.category==="physical"?"物理":m.category==="special"?"特殊":"變化"} · 威力 {m.power??"—"} · 命中 {m.accuracy??"—"} · PP {m.pp??"—"}</p></button>)}</div>{availableMoves.length===0&&<p className="p-8 text-center text-sm text-slate-400">沒有符合條件的招式。</p>}</div></section></div>}
+  {movePickerSlot!==null&&<div className="fixed inset-0 z-[130] flex items-center justify-center bg-[#07101f]/85 p-3 backdrop-blur-sm" onMouseDown={e=>{if(e.target===e.currentTarget)setMovePickerSlot(null);}}><section className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-cyan-300/25 bg-[#0b1730] text-white"><header className="flex items-center justify-between border-b border-white/10 px-4 py-3"><h3 className="font-black">選擇招式 · 第 {movePickerSlot+1} 招</h3><button type="button" onClick={()=>setMovePickerSlot(null)} className="text-sm text-slate-300">關閉 ✕</button></header><div className="border-b border-white/10 p-3"><div className="mb-2 flex items-center justify-between text-xs"><span>招式屬性篩選（可複選）</span><button type="button" onClick={()=>setSelectedMoveTypes([])} className="text-cyan-200">清除</button></div><div className="flex flex-wrap gap-1.5">{Object.entries(typeLabels).map(([key,label])=><button key={key} type="button" onClick={()=>setSelectedMoveTypes(old=>old.includes(key)?old.filter(x=>x!==key):[...old,key])} className={"rounded-full border px-3 py-1.5 text-xs "+(selectedMoveTypes.includes(key)?"border-cyan-300 bg-cyan-300 text-slate-950":"border-white/15 bg-slate-900 text-slate-300")}>{label}</button>)}</div><p className="mt-2 text-xs text-slate-400">符合條件：{availableMoves.length} 招 · 僅顯示目前寶可夢可學的傷害招式</p></div><div className="min-h-0 flex-1 overflow-y-auto p-3"><div className="grid gap-2 sm:grid-cols-2">{availableMoves.map(m=><button key={m.slug} type="button" onClick={()=>{update({moves:side.moves.map((x,j)=>j===movePickerSlot?m.slug:x)});setMovePickerSlot(null);}} className="rounded-xl border border-white/10 bg-slate-900 p-3 text-left hover:border-cyan-300"><div className="flex items-center justify-between gap-2"><strong>{m.name_zh_tw}</strong><span className="rounded-full px-2 py-1 text-[10px] text-white" style={{background:"#64748b"}}>{typeZh[getEffectiveMoveType(m,side.ability)]||getEffectiveMoveType(m,side.ability)}</span></div><p className="mt-1 text-[10px] text-slate-400">{m.name_en}</p><p className="mt-2 text-xs text-slate-300">{m.category==="physical"?"物理":m.category==="special"?"特殊":"變化"} · 威力 {m.power??"—"} · 命中 {m.accuracy??"—"} · PP {m.pp??"—"}</p></button>)}</div>{availableMoves.length===0&&<p className="p-8 text-center text-sm text-slate-400">沒有符合條件的招式。</p>}</div></section></div>}
   {f?.sprite_url&&<img src={f.sprite_url} alt={f.species_name_zh_tw} className="mx-auto my-2 h-24 w-24 object-contain"/>}
   {mode==='damage'&&(  <div className="mt-3 rounded-xl border border-cyan-300/20 bg-slate-900/80 p-3"><div className="mb-2 flex items-center justify-between"><h3 className="text-sm font-bold text-cyan-200">招式配置</h3><span className="text-[10px] text-slate-400">最多 4 招</span></div><div className="grid gap-2 sm:grid-cols-2">{[0,1,2,3].map(i=>{const chosen=catalog.moves.find(m=>m.slug===side.moves[i]);const result=damageResults?.[i];return <div key={i} className="min-w-0 rounded-lg border border-white/10 bg-slate-950/70 p-2"><div className="mb-1 flex min-h-5 items-center justify-between gap-2"><span className="text-xs font-semibold text-slate-300">{result&&chosen?chosen.name_zh_tw:"招式 "+(i+1)}</span>{result&&chosen&&<span className="shrink-0 text-xs font-bold text-fuchsia-300">{result.min}–{result.max} 傷害</span>}</div><button type="button" onClick={()=>{setSelectedMoveTypes([]);setMovePickerSlot(i);}} className="flex min-h-[42px] w-full items-center justify-between gap-2 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-left text-sm"><span className="truncate">{chosen?chosen.name_zh_tw+" · "+(typeZh[chosen.type||""]||chosen.type)+" · 威力 "+(chosen.power??"—"):"選擇招式…"}</span><span className="shrink-0 text-xs text-cyan-200">挑選</span></button>{result&&chosen&&<div className="mt-1 flex items-center justify-between text-[10px] text-slate-400"><span>{result.pctMin.toFixed(1)}–{result.pctMax.toFixed(1)}% HP</span><span>{result.ko}</span></div>}</div>})}</div></div>)}
   <div className="grid grid-cols-2 gap-2">
