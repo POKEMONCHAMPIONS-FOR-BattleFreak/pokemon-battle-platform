@@ -222,8 +222,7 @@ export function Pokedex({ mode = 'database' }: { mode?: 'database' | 'recruit' }
           <h2 className="mt-4 text-lg font-bold">牧場目前沒有新名單</h2>
           <p className="mt-2 text-sm text-slate-400">點選「介紹 10 隻寶可夢」開始本輪錄用。</p>
         </section>
-      )}
-      )}
+      ))}
 
       {mode === 'recruit' && historyOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm" onClick={() => setHistoryOpen(false)}>
