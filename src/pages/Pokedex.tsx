@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Clock3, History, RefreshCw, Users, X, Search, SlidersHorizontal } from 'lucide-react';
+import { Clock3, History, RefreshCw, Users, X, SlidersHorizontal } from 'lucide-react';
 import rawCatalog from '../data/champions-md-catalog.json';
 
 type CatalogForm = {
