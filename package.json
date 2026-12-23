@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "prebuild": "node scripts/prepare-catalog.mjs",
+    "predev": "node scripts/prepare-catalog.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.0",

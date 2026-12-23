@@ -1,8 +1,11 @@
 import { supabase } from './supabase';
 import { generateSwissPairings, generateEliminationPairings } from './tournamentEngine';
+import rawChampionsCatalog from '../data/champions-md-catalog.json';
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
+export type StatPointKey = 'hp'|'atk'|'def'|'spa'|'spd'|'spe';
+export type StatPoints = Record<StatPointKey, number>;
 export type PokemonSet = {
   species: string;
   form: string;
@@ -10,11 +13,13 @@ export type PokemonSet = {
   item: string;
   ability: string;
   nature: string;
-  teraType: string;
-  level: number;
+  level: 50;
   moves: string[];
-  evs: Record<'hp'|'atk'|'def'|'spa'|'spd'|'spe', number>;
-  ivs: Record<'hp'|'atk'|'def'|'spa'|'spd'|'spe', number>;
+  statPoints: StatPoints;
+  // Legacy fields remain optional so saved pre-Champions team versions can still be opened.
+  teraType?: string;
+  evs?: StatPoints;
+  ivs?: StatPoints;
 };
 
 export type TeamData = { pokemon: PokemonSet[]; notes?: string };
@@ -69,10 +74,9 @@ export type TournamentEntry = {
 };
 
 export const emptyPokemonSet = (): PokemonSet => ({
-  species:'', form:'', nickname:'', item:'', ability:'', nature:'', teraType:'', level:50,
+  species:'', form:'', nickname:'', item:'', ability:'', nature:'hardy', level:50,
   moves:['','','',''],
-  evs:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},
-  ivs:{hp:31,atk:31,def:31,spa:31,spd:31,spe:31},
+  statPoints:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},
 });
 
 export function getDb() {
@@ -135,18 +139,42 @@ export async function saveTeam(ownerId: string, input: { id?: string; name: stri
   return teamId;
 }
 
+const championsCatalog = rawChampionsCatalog as unknown as {
+  forms: { source_slug:string; species_name_en:string; ability_slugs:string[]; team_selectable:boolean; regulation_status:string }[];
+  moves: { slug:string }[];
+  abilities: { slug:string }[];
+  items: { slug:string }[];
+  natures: { slug:string }[];
+  mega_stones: { species_name_en:string; item_slug:string; mega_form_slug:string }[];
+  learnsets: Record<string,string[]>;
+};
+const catalogMoveSlugs = new Set(championsCatalog.moves.map(x=>x.slug));
+const catalogAbilitySlugs = new Set(championsCatalog.abilities.map(x=>x.slug));
+const catalogItemSlugs = new Set(championsCatalog.items.map(x=>x.slug));
+const catalogNatureSlugs = new Set(championsCatalog.natures.map(x=>x.slug));
+
 export function validateTeam(data: TeamData) {
   const sets = data.pokemon.filter(p=>p.species.trim());
   const errors:string[] = [];
-  if (sets.length > 6) errors.push('隊伍最多只能有六隻寶可夢。');
-  for (const [index,p] of sets.entries()) {
-    if (p.moves.filter(Boolean).length > 4) errors.push(`${p.species} 的招式超過四個。`);
-    const total = Object.values(p.evs).reduce((sum,n)=>sum+n,0);
-    if (total > 510) errors.push(`${p.species} 的努力值總和超過 510。`);
-    if (Object.values(p.evs).some(n=>n<0 || n>252)) errors.push(`${p.species} 的單項努力值必須介於 0～252。`);
-    if (Object.values(p.ivs).some(n=>n<0 || n>31)) errors.push(`${p.species} 的個體值必須介於 0～31。`);
-    if (p.level<1 || p.level>100) errors.push(`${p.species} 的等級必須介於 1～100。`);
-    void index;
+  if (data.pokemon.length > 6 || sets.length > 6) errors.push('隊伍最多只能有六隻寶可夢。');
+  const heldItems = sets.map(p=>p.item).filter(Boolean);
+  if (new Set(heldItems).size !== heldItems.length) errors.push('寶可夢冠軍規則禁止重複攜帶道具。');
+  for (const p of sets) {
+    const form = championsCatalog.forms.find(f=>f.source_slug===p.form && f.species_name_en===p.species);
+    if (!form || !form?.team_selectable) errors.push(p.species+'：請選擇可編入隊伍的 M-D 形態；Mega 形態是持有對應石後的戰鬥變化。');
+    if (p.moves.filter(Boolean).length > 4) errors.push(p.species+' 的招式超過四個。');
+    const moveSet = new Set(championsCatalog.learnsets[p.form] || []);
+    for (const move of p.moves.filter(Boolean)) {
+      if (!catalogMoveSlugs.has(move) || !moveSet.has(move)) errors.push(p.species+' 的招式 '+move+' 不在該形態的寶冠軍招式表。');
+    }
+    const allowedAbilities = p.species === 'greninja' ? ['battle-bond'] : (form?.ability_slugs || []);
+    if (!catalogAbilitySlugs.has(p.ability) || !allowedAbilities.includes(p.ability)) errors.push(p.species+' 的特性不符合 M-D 規則。');
+    if (p.item && !catalogItemSlugs.has(p.item)) errors.push(p.species+' 的持有道具不在 M-D 道具表。');
+    if (p.item && championsCatalog.mega_stones.some(m=>m.item_slug===p.item) && !championsCatalog.mega_stones.some(m=>m.species_name_en===p.species && m.item_slug===p.item)) errors.push(p.species+' 不能攜帶這顆 Mega Stone。');
+    if (!catalogNatureSlugs.has(p.nature)) errors.push(p.species+' 請選擇有效性格。');
+    const values = Object.values(p.statPoints || {});
+    if (values.some(n=>!Number.isInteger(n) || n<0 || n>32)) errors.push(p.species+' 每項能力的訓練點數必須介於 0～32。');
+    if (values.reduce((sum,n)=>sum+n,0) > 66) errors.push(p.species+' 的訓練點數總和不可超過 66。');
   }
   return [...new Set(errors)];
 }

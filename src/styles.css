@@ -11,16 +11,18 @@
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; min-height: 100vh; }
 button, a { transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease; }
+/* Champions team builder: navy page frame, warm-white work surfaces, restrained red actions. */
+.teams-editor [class~="bg-slate-900"],.teams-editor [class~="bg-slate-950"],.teams-editor [class~="bg-slate-950/70"]{background:#f7f4eb!important;color:#292d34!important}
+.teams-editor [class~="bg-cyan-300"]{background:#a83e3c!important;color:#fff!important}
+.teams-editor [class~="bg-cyan-300/10"]{background:#f3e8df!important}
+.teams-editor [class~="text-white"]{color:#292d34!important}
+.teams-editor [class~="text-slate-300"],.teams-editor [class~="text-slate-400"]{color:#665f54!important}
+.teams-editor [class~="text-slate-500"]{color:#817b70!important}
+.teams-editor [class~="text-cyan-300"],.teams-editor [class~="text-cyan-200"]{color:#a83e3c!important}
+.teams-editor [class~="border-white/10"],.teams-editor [class~="border-white/15"]{border-color:#d8d0bd!important}
+.teams-editor [class~="border-cyan-300"]{border-color:#a83e3c!important}
+.champions-range{width:100%;height:8px;border-radius:999px;appearance:none;-webkit-appearance:none;background:linear-gradient(to right,#a83e3c 0%,#a83e3c var(--range-fill),#ded8cb var(--range-fill),#ded8cb 100%);outline:none;cursor:ew-resize}
+.champions-range::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#a83e3c;border:3px solid #fff;box-shadow:0 0 0 1px #a83e3c}
+.champions-range::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:#a83e3c;border:3px solid #fff;box-shadow:0 0 0 1px #a83e3c}
+.champions-range:focus-visible{outline:2px solid #a83e3c;outline-offset:4px}
 
-/* Custom SP slider: the visual thumb is positioned by React, while the native range is an invisible, full-width input hit target. This prevents browser-native thumb painting from escaping its row during drag. */
-.team-sp-control{position:relative;isolation:isolate;height:24px;min-width:0;display:flex;align-items:center;touch-action:pan-y;}
-.team-sp-control .team-sp-track,.team-sp-control .team-sp-progress{position:absolute;left:0;right:0;top:50%;height:7px;transform:translateY(-50%);border-radius:999px;pointer-events:none;}
-.team-sp-control .team-sp-track{background:#d9d8cf;}
-.team-sp-control .team-sp-progress{right:auto;width:var(--fill);background:#429b68;}
-.team-sp-control .team-sp-thumb{position:absolute;z-index:1;left:var(--fill);top:50%;width:18px;height:18px;transform:translate(-50%,-50%);border:3px solid #fff;border-radius:50%;background:#429b68;box-shadow:0 0 0 1px #429b68;pointer-events:none;}
-.team-sp-control input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;z-index:2;appearance:none;-webkit-appearance:none;background:transparent;}
-.team-sp-control input::-webkit-slider-runnable-track{height:24px;background:transparent;}
-.team-sp-control input::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;background:transparent;border:0;}
-.team-sp-control input::-moz-range-track{height:24px;background:transparent;}
-.team-sp-control input::-moz-range-thumb{width:24px;height:24px;background:transparent;border:0;}
-.team-sp-control input:focus-visible{outline:2px solid #a83e3c;outline-offset:3px;border-radius:999px;}
