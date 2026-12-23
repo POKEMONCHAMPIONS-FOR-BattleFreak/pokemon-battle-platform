@@ -89,12 +89,22 @@ function SidePanel({title,side,setSide}:{title:string;side:Side;setSide:(s:Side)
  const f=getForm(side.form);const actual=statsFor(side);
  const update=(patch:Partial<Side>)=>setSide({...side,...patch});
  const abilities=f?f.ability_slugs.map(s=>catalog.abilities.find(a=>a.slug===s)).filter(Boolean) as Entry[]:[];
- const evolutionStoneSlugs=new Set(['fire-stone','water-stone','thunder-stone','leaf-stone','moon-stone','sun-stone','shiny-stone','dusk-stone','dawn-stone','ice-stone','oval-stone']);
+ const damageRelevantItems=new Set([
+  'choice-band','choice-specs','life-orb','expert-belt','muscle-band','wise-glasses','metronome',
+  'assault-vest','eviolite','focus-sash','focus-band','weakness-policy',
+  'charcoal','mystic-water','magnet','miracle-seed','never-melt-ice','black-belt','poison-barb',
+  'soft-sand','sharp-beak','twisted-spoon','silver-powder','hard-stone','spell-tag','dragon-fang',
+  'black-glasses','metal-coat','silk-scarf','pixie-plate','draco-plate','dread-plate','earth-plate',
+  'fist-plate','flame-plate','icicle-plate','insect-plate','iron-plate','meadow-plate','mind-plate',
+  'sky-plate','splash-plate','spooky-plate','stone-plate','toxic-plate','zap-plate',
+  'adamant-orb','lustrous-orb','griseous-orb','soul-dew','thick-club','light-ball',
+  'deep-sea-tooth','deep-sea-scale','throat-spray','punching-glove','loaded-dice'
+ ]);
+ const resistanceBerrySlugs=new Set(['occa-berry','passho-berry','wacan-berry','rindo-berry','yache-berry','chople-berry','kebia-berry','shuca-berry','coba-berry','payapa-berry','tanga-berry','charti-berry','kasib-berry','haban-berry','colbur-berry','babiri-berry','roseli-berry','chilan-berry']);
  const items=catalog.items.filter(i=>{
-  if(evolutionStoneSlugs.has(i.slug))return false;
   const mega=catalog.mega_stones.find(x=>x.item_slug===i.slug);
   if(mega)return mega.species_name_en===f?.species_name_en;
-  return i.slug==='choice-scarf'||i.slug==='iron-ball'||i.slug==='lagging-tail'||i.slug==='power-anklet'||!i.slug.includes('mega');
+  return damageRelevantItems.has(i.slug)||resistanceBerrySlugs.has(i.slug);
  });
  return <section className="rounded-2xl border border-white/15 bg-slate-950/85 p-4 text-white">
   <div className="mb-3 flex items-center justify-between"><h2 className="font-bold">{title}</h2><span className="rounded-full bg-cyan-300/15 px-2 py-1 text-xs text-cyan-200">{f?.form_name_zh_tw}</span></div>
