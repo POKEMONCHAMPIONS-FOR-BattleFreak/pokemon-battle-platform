@@ -7,7 +7,7 @@ type AuthContextValue = {
   user: User | null;
   loading: boolean;
   signIn: (username: string, password: string) => Promise<void>;
-  signUp: (username: string, password: string) => Promise<{ confirmationRequired: boolean }>;
+  signUp: (username: string, password: string, displayName: string) => Promise<{ confirmationRequired: boolean }>;
   signOut: () => Promise<void>;
 };
 
@@ -76,7 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) throw error;
   }
 
-  async function signUp(username: string, password: string) {
+  async function signUp(username: string, password: string, displayName: string) {
     if (!supabase) throw new Error('尚未設定 Supabase 連線資訊。');
     const normalizedUsername = normalizeUsername(username);
     const email = usernameToAuthEmail(normalizedUsername);
@@ -86,7 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       options: {
         data: {
           username: normalizedUsername,
-          display_name: normalizedUsername,
+          display_name: displayName.trim(),
         },
       },
     });
