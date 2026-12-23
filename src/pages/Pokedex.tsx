@@ -112,7 +112,20 @@ export function Pokedex({ mode = 'database' }: { mode?: 'database' | 'recruit' }
     // A round must be completed before another set of ten can be drawn.
     if (currentRecord && !currentRecord.recruited) return;
     if (availableRoster.length === 0) return;
-    const lineup = shuffle(availableRoster).slice(0, Math.min(10, availableRoster.length)).map((form) => form.source_slug);
+    // Group all forms of the same species by National Pokédex number.
+    // Pick at most one form from each group in a single recruitment round.
+    const speciesGroups = Array.from(
+      availableRoster.reduce((groups, form) => {
+        const group = groups.get(form.national_dex) ?? [];
+        group.push(form);
+        groups.set(form.national_dex, group);
+        return groups;
+      }, new Map<number, CatalogForm[]>()),
+      ([, forms]) => forms,
+    );
+    const lineup = shuffle(speciesGroups)
+      .slice(0, Math.min(10, speciesGroups.length))
+      .map((forms) => shuffle(forms)[0].source_slug);
     const record: RecruitRecord = {
       id: makeId(),
       createdAt: new Date().toISOString(),
