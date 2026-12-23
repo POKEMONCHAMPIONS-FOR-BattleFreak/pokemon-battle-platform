@@ -115,13 +115,13 @@ function SidePanel({title,side,setSide,mode}:{title:string;side:Side;setSide:(s:
    <Field label="性格"><Select value={side.nature} onChange={v=>update({nature:v})}>{natures.map(n=><option key={n.slug} value={n.slug}>{n.name_zh_tw}</option>)}</Select></Field>
    <Field label="特性"><Select value={side.ability} onChange={v=>update({ability:v})}>{abilities.map(a=><option key={a.slug} value={a.slug}>{a.name_zh_tw}</option>)}</Select></Field>
    <Field label="持有物"><Select value={side.item} onChange={v=>update({item:v})}><option value="">無</option>{items.map(i=><option key={i.slug} value={i.slug}>{i.name_zh_tw}</option>)}</Select></Field>
-   <Field label="狀態"><Select value={side.status} onChange={v=>update({status:v})}><option value="normal">正常</option><option value="burn">灼傷</option><option value="paralysis">麻痺</option></Select></Field>
+   <Field label="狀態"><Select value={side.status} onChange={v=>update({status:v})}><option value="normal">正常</option>{mode==='damage'&&<option value="burn">灼傷</option>}<option value="paralysis">麻痺</option></Select></Field>
   </div>
-  <div className="mt-3 space-y-2"><div className="flex justify-between text-xs font-semibold"><span>能力值調整（SP）</span><span>{Object.values(side.sp).reduce((s,v)=>s+v,0)} / 66</span></div>
-   {statKeys.map(k=><div key={k} className="grid grid-cols-[42px_1fr_36px_42px] items-center gap-2 text-xs"><span>{statNames[k]}</span><input type="range" min="0" max={Math.min(32,66-Object.entries(side.sp).filter(([key])=>key!==k).reduce((s,[,v])=>s+v,0))} value={side.sp[k]} onChange={e=>update({sp:{...side.sp,[k]:Number(e.target.value)}})} className="w-full accent-emerald-400"/><span className="text-right tabular-nums">{side.sp[k]}</span><b className="text-right text-emerald-300">{actual[k]}</b></div>)}
+  <div className="mt-3 space-y-2"><div className="flex justify-between text-xs font-semibold"><span>{mode==='speed'?'速度 SP 調整':'能力值調整（SP）'}</span><span>{mode==='speed'?side.sp.spe:Object.values(side.sp).reduce((s,v)=>s+v,0)} / {mode==='speed'?'32':'66'}</span></div>
+   {(mode==='speed'?(['spe'] as Stat[]):statKeys).map(k=><div key={k} className="grid grid-cols-[42px_1fr_36px_42px] items-center gap-2 text-xs"><span>{statNames[k]}</span><input type="range" min="0" max={mode==='speed'?32:Math.min(32,66-Object.entries(side.sp).filter(([key])=>key!==k).reduce((s,[,v])=>s+v,0))} value={side.sp[k]} onChange={e=>update({sp:{...side.sp,[k]:Number(e.target.value)}})} className="w-full accent-emerald-400"/><span className="text-right tabular-nums">{side.sp[k]}</span><b className="text-right text-emerald-300">{actual[k]}</b></div>)}
   </div>
-  <div className="mt-3 grid grid-cols-3 gap-2">{statKeys.map(k=><Field key={k} label={statNames[k]+'階級'}><Select value={String(side.boost[k])} onChange={v=>update({boost:{...side.boost,[k]:Number(v)}})}>{Array.from({length:13},(_,i)=>i-6).map(v=><option key={v} value={v}>{v>0?'+'+v:v}</option>)}</Select></Field>)}</div>
-  <Field label="目前 HP (%)"><input type="number" min="1" max="100" value={side.hp} onChange={e=>update({hp:Math.max(1,Math.min(100,Number(e.target.value)||1))})} className="rounded-lg border border-white/15 bg-slate-950 px-3 py-2"/></Field>
+  <div className="mt-3 grid grid-cols-3 gap-2">{(mode==='speed'?(['spe'] as Stat[]):statKeys).map(k=><Field key={k} label={statNames[k]+'階級'}><Select value={String(side.boost[k])} onChange={v=>update({boost:{...side.boost,[k]:Number(v)}})}>{Array.from({length:13},(_,i)=>i-6).map(v=><option key={v} value={v}>{v>0?'+'+v:v}</option>)}</Select></Field>)}</div>
+  {mode==='damage'&&<Field label="目前 HP (%)"><input type="number" min="1" max="100" value={side.hp} onChange={e=>update({hp:Math.max(1,Math.min(100,Number(e.target.value)||1))})} className="rounded-lg border border-white/15 bg-slate-950 px-3 py-2"/></Field>}
  </section>;
 }
 export function BattleTools(){
@@ -140,7 +140,7 @@ export function BattleTools(){
   <section className="rounded-2xl border border-white/15 bg-slate-950/85 p-4">
    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
     <Field label="天氣"><Select value={weather} onChange={setWeather}><option value="none">無天氣</option><option value="sun">大晴天</option><option value="rain">下雨</option><option value="sand">沙暴</option><option value="snow">下雪</option></Select></Field>
-    <Field label="場地"><Select value={terrain} onChange={setTerrain}><option value="none">無場地</option><option value="electric">電氣場地</option><option value="grass">青草場地</option><option value="psychic">精神場地</option><option value="misty">薄霧場地</option></Select></Field>
+    {tab==='damage'&&<Field label="場地"><Select value={terrain} onChange={setTerrain}><option value="none">無場地</option><option value="electric">電氣場地</option><option value="grass">青草場地</option><option value="psychic">精神場地</option><option value="misty">薄霧場地</option></Select></Field>}
     <Field label="速度狀態"><Select value={tailwind?'tailwind':trickRoom?'trick':'normal'} onChange={v=>{setTailwind(v==='tailwind');setTrickRoom(v==='trick')}}><option value="normal">正常</option><option value="tailwind">我方順風</option><option value="trick">戲法空間</option></Select></Field>
     {tab==='damage'&&<Field label="減傷壁"><Select value={screen} onChange={setScreen}><option value="none">無</option><option value="reflect">反射壁</option><option value="light">光牆</option><option value="aurora">極光幕</option></Select></Field>}
    </div>
