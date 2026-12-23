@@ -28,8 +28,6 @@ type RecruitRecord = {
 };
 const catalog = rawCatalog as unknown as { forms: CatalogForm[]; moves: CatalogEntry[]; abilities: CatalogEntry[]; learnsets: Record<string,string[]> };
 const STORAGE_KEY = 'champions-recruit-history-v2';
-const ONCE_ONLY_STORAGE_KEY = 'champions-recruit-once-only-v1';
-const ONCE_ONLY_NAMES = new Set(['雷吉洛克','雷吉艾斯','雷吉斯奇魯','拉帝亞斯','拉帝歐斯','多邊獸Ｚ','席多藍恩','雷吉奇卡斯','幾何雪花','勾帕路翁','代拉基翁','畢力吉翁','甲賀忍蛙','雷吉艾勒奇','雷吉鐸拉戈']);
 const RECRUITED_KEY = 'champions-permanently-recruited-v1';
 function readRecruited(): string[] { try { const value=JSON.parse(localStorage.getItem(RECRUITED_KEY)||'[]'); return Array.isArray(value)?value.filter((x):x is string=>typeof x==='string'):[]; } catch { return []; } }
 
@@ -68,7 +66,6 @@ export function Pokedex() {
     [],
   );
   const [history, setHistory] = useState<RecruitRecord[]>(readHistory);
-  const [onceOnlyRecruited, setOnceOnlyRecruited] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(ONCE_ONLY_STORAGE_KEY) || '[]'); } catch { return []; } });
   const [permanentlyRecruited, setPermanentlyRecruited] = useState<string[]>(readRecruited);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -136,7 +133,6 @@ export function Pokedex() {
   function clearHistory() {
     if (!window.confirm('確定清除全部錄用紀錄？')) return;
     setHistory([]);
-    setPermanentlyRecruited([]);
     setCurrentId(null);
   }
 
