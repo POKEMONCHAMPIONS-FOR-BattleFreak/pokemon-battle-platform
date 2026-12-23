@@ -1,183 +1,72 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Save, Trash2, Upload } from 'lucide-react';
+import { Plus, Save, Trash2, Upload, X, Search, RotateCcw } from 'lucide-react';
 import { useAuth } from '../components/AuthProvider';
 import { emptyPokemonSet, explainDbError, getDb, loadTeams, saveTeam, type PokemonSet, type TeamData } from '../lib/db';
 import { parseShowdownTeam } from '../lib/showdown';
 
-const stats = [
-  ['hp','HP'],['atk','攻擊'],['def','防禦'],['spa','特攻'],['spd','特防'],['spe','速度'],
-] as const;
+const stats=[['hp','HP'],['atk','攻擊'],['def','防禦'],['spa','特攻'],['spd','特防'],['spe','速度']] as const;
+const names:Record<string,string>={normal:'一般',fire:'火',water:'水',electric:'電',grass:'草',ice:'冰',fighting:'格鬥',poison:'毒',ground:'地面',flying:'飛行',psychic:'超能力',bug:'蟲',rock:'岩石',ghost:'幽靈',dragon:'龍',dark:'惡',steel:'鋼',fairy:'妖精',stellar:'星晶'};
+const colors:Record<string,string>={一般:'#999780',火:'#d85b42',水:'#4b91d2',電:'#d9ae35',草:'#58a66b',冰:'#70b8c5',格鬥:'#b85d52',毒:'#9661a6',地面:'#b78a4a',飛行:'#8a83c4',超能力:'#c35b8c',蟲:'#8a9b43',岩石:'#a18b50',幽靈:'#705a9d',龍:'#6b70bb',惡:'#665b55',鋼:'#7b8a9b',妖精:'#c77fa9',星晶:'#5f8d9c'};
+type Row=Record<string,any>;
+type TeamItem=Awaited<ReturnType<typeof loadTeams>>[number];
+const val=(r:Row,k:string[],d='')=>{for(const x of k)if(r&&r[x]!==null&&r[x]!==undefined&&String(r[x]).trim())return String(r[x]);return d;};
+const typeName=(v:unknown)=>names[String(v??'').toLowerCase()]||String(v??'未知');
+const typeColor=(v:unknown)=>colors[typeName(v)]||'#777';
+const sprite=(dex:unknown)=>'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/'+String(dex)+'.png';
+const statLabel=(v:unknown)=>({hp:'HP',atk:'攻擊',def:'防禦',spa:'特攻',spd:'特防',spe:'速度'} as Record<string,string>)[String(v??'').toLowerCase()]||String(v??'—');
 
-type TeamItem = Awaited<ReturnType<typeof loadTeams>>[number];
-
-export function Teams() {
-  const {user}=useAuth();
-  const [items,setItems]=useState<TeamItem[]>([]);
-  const [selectedId,setSelectedId]=useState<string|null>(null);
-  const [name,setName]=useState('我的隊伍');
-  const [description,setDescription]=useState('');
-  const [isPublic,setIsPublic]=useState(false);
-  const [sets,setSets]=useState<PokemonSet[]>(Array.from({length:6},emptyPokemonSet));
-  const [activeSlot,setActiveSlot]=useState(0);
-  const [showImport,setShowImport]=useState(false);
-  const [importText,setImportText]=useState('');
-  const [busy,setBusy]=useState(false);
-  const [error,setError]=useState('');
-  const [notice,setNotice]=useState('');
-
-  const current=useMemo(()=>items.find(x=>x.team.id===selectedId),[items,selectedId]);
-  const filled=sets.filter(x=>x.species.trim()).length;
-  const evTotal=Object.values(sets[activeSlot].evs).reduce((a,b)=>a+b,0);
-
-  async function refresh(selectId?:string) {
-    if(!user)return;
-    const data=await loadTeams(user.id);
-    setItems(data);
-    if(selectId)setSelectedId(selectId);
-    else if(selectedId && !data.some(x=>x.team.id===selectedId))setSelectedId(null);
-  }
-
-  useEffect(()=>{if(user)refresh().catch(e=>setError(e.message));},[user?.id]);
-
-  function newTeam() {
-    setSelectedId(null);setName('新隊伍');setDescription('');setIsPublic(false);
-    setSets(Array.from({length:6},emptyPokemonSet));setActiveSlot(0);
-    setError('');setNotice('');
-  }
-
-  function selectTeam(item:TeamItem) {
-    setSelectedId(item.team.id);setName(item.team.name);setDescription(item.team.description||'');
-    setIsPublic(item.team.is_public);
-    const data=item.latest?.team_data as TeamData|undefined;
-    const next=(data?.pokemon||[]).slice(0,6);
-    while(next.length<6)next.push(emptyPokemonSet());
-    setSets(next);setActiveSlot(0);setError('');setNotice('');
-  }
-
-  function updateSlot<K extends keyof PokemonSet>(key:K,value:PokemonSet[K]) {
-    setSets(prev=>prev.map((p,i)=>i===activeSlot?{...p,[key]:value}:p));
-  }
-  function updateStat(group:'evs'|'ivs',key:keyof PokemonSet['evs'],value:number) {
-    setSets(prev=>prev.map((p,i)=>i===activeSlot?{...p,[group]:{...p[group],[key]:value}}:p));
-  }
-  function updateMove(index:number,value:string) {
-    setSets(prev=>prev.map((p,i)=>i===activeSlot?{...p,moves:p.moves.map((m,j)=>j===index?value:m)}:p));
-  }
-
-  async function handleSave() {
-    if(!user)return;
-    if(!name.trim()){setError('請輸入隊伍名稱。');return;}
-    if(!filled){setError('至少輸入一隻寶可夢才能保存。');return;}
-    setBusy(true);setError('');setNotice('');
-    try{
-      const id=await saveTeam(user.id,{id:selectedId||undefined,name,description,isPublic,data:{pokemon:sets}});
-      await refresh(id);
-      setNotice('隊伍已保存，並建立新的隊伍版本。');
-    }catch(e){setError(e instanceof Error?e.message:'保存失敗。');}
-    finally{setBusy(false);}
-  }
-
-  async function handleDelete() {
-    if(!user||!selectedId||!window.confirm('確定刪除這支隊伍及其所有版本？'))return;
-    setBusy(true);setError('');
-    try{
-      const {error}=await getDb().from('teams').delete().eq('id',selectedId).eq('owner_id',user.id);
-      if(error)throw new Error(explainDbError(error));
-      newTeam();await refresh();setNotice('隊伍已刪除。');
-    }catch(e){setError(e instanceof Error?e.message:'刪除失敗。');}
-    finally{setBusy(false);}
-  }
-
-  function handleImport() {
-    try{
-      const parsed=parseShowdownTeam(importText);
-      if(!parsed.pokemon.length)throw new Error('沒有解析到隊伍資料。');
-      const next=parsed.pokemon.slice(0,6);
-      while(next.length<6)next.push(emptyPokemonSet());
-      setSets(next);setShowImport(false);setImportText('');
-      setNotice(`已匯入 ${parsed.pokemon.length} 隻寶可夢，請檢查欄位後保存。`);
-      setError('');
-    }catch(e){setError(e instanceof Error?e.message:'匯入失敗。');}
-  }
-
-  if(!user)return <section className="rounded-2xl border border-white/10 bg-slate-900 p-8"><h1 className="text-3xl font-black">我的隊伍</h1><p className="mt-3 text-slate-400">登入後即可建立與保存隊伍。</p></section>;
-
-  const active=sets[activeSlot];
-  return <div className="space-y-6">
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div><p className="text-xs font-semibold tracking-[0.2em] text-cyan-300">TEAM BUILDER</p><h1 className="mt-2 text-3xl font-black">隊伍管理</h1><p className="mt-2 text-sm text-slate-400">每支隊伍最多六隻寶可夢；每次保存都會建立版本紀錄。</p></div>
-      <div className="flex flex-wrap gap-2">
-        <button onClick={()=>setShowImport(v=>!v)} className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm hover:border-cyan-300"><Upload size={16}/> Showdown 匯入</button>
-        <button onClick={newTeam} className="inline-flex items-center gap-2 rounded-lg bg-cyan-300 px-3 py-2 text-sm font-bold text-slate-950"><Plus size={16}/> 新建隊伍</button>
+export function Teams(){
+ const {user}=useAuth();
+ const [items,setItems]=useState<TeamItem[]>([]),[selectedId,setSelectedId]=useState<string|null>(null);
+ const [name,setName]=useState('我的隊伍'),[description,setDescription]=useState(''),[isPublic,setIsPublic]=useState(false);
+ const [sets,setSets]=useState<PokemonSet[]>(Array.from({length:6},emptyPokemonSet)),[activeSlot,setActiveSlot]=useState(0);
+ const [showImport,setShowImport]=useState(false),[importText,setImportText]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [pokemon,setPokemon]=useState<Row[]>([]),[forms,setForms]=useState<Row[]>([]),[moves,setMoves]=useState<Row[]>([]),[natures,setNatures]=useState<Row[]>([]);
+ const [picker,setPicker]=useState<'pokemon'|'move'|null>(null),[moveIndex,setMoveIndex]=useState(0),[query,setQuery]=useState(''),[filterType,setFilterType]=useState('全部'),[filterCategory,setFilterCategory]=useState('全部');
+ const current=useMemo(()=>items.find(x=>x.team.id===selectedId),[items,selectedId]),active=sets[activeSlot],filled=sets.filter(x=>x.species.trim()).length,spTotal=Object.values(active.evs).reduce((a,b)=>a+b,0);
+ const currentPokemon=pokemon.find(p=>val(p,['name_zh_tw','name_en'])===active.species);
+ const currentForms=forms.filter(f=>String(f.pokemon_id)===String(currentPokemon?.id));
+ const filteredPokemon=pokemon.filter(p=>!query||[p.name_zh_tw,p.name_en,p.national_dex].some(v=>String(v??'').toLowerCase().includes(query.toLowerCase())));
+ const filteredMoves=moves.filter(m=>(!query||[m.name_zh_tw,m.name_en].some(v=>String(v??'').toLowerCase().includes(query.toLowerCase())))&&(filterType==='全部'||typeName(m.type)===filterType)&&(filterCategory==='全部'||val(m,['category_zh_tw','category','damage_class'])===filterCategory));
+ async function refresh(id?:string){if(!user)return;const d=await loadTeams(user.id);setItems(d);if(id)setSelectedId(id);}
+ useEffect(()=>{if(user)refresh().catch(e=>setError(e.message));},[user?.id]);
+ useEffect(()=>{let live=true;(async()=>{try{const db=getDb();const [p,f,m,n]=await Promise.all([db.from('pokemon').select('*').limit(2000),db.from('pokemon_forms').select('*').limit(3000),db.from('moves').select('*').limit(2000),db.from('natures').select('*').limit(100)]);for(const r of [p,f,m,n])if(r.error)throw r.error;if(live){setPokemon(p.data||[]);setForms(f.data||[]);setMoves(m.data||[]);setNatures(n.data||[]);}}catch(e){if(live)setError('圖鑑資料載入失敗：'+(e instanceof Error?e.message:''));}})();return()=>{live=false;};},[]);
+ function newTeam(){setSelectedId(null);setName('新隊伍');setDescription('');setIsPublic(false);setSets(Array.from({length:6},emptyPokemonSet));setActiveSlot(0);setError('');setNotice('');}
+ function selectTeam(item:TeamItem){setSelectedId(item.team.id);setName(item.team.name);setDescription(item.team.description||'');setIsPublic(item.team.is_public);const next=(item.latest?.team_data as TeamData|undefined)?.pokemon?.slice(0,6)||[];while(next.length<6)next.push(emptyPokemonSet());setSets(next);setActiveSlot(0);}
+ function update<K extends keyof PokemonSet>(key:K,v:PokemonSet[K]){setSets(old=>old.map((p,i)=>i===activeSlot?{...p,[key]:v}:p));}
+ function setSP(key:keyof PokemonSet['evs'],v:number){setSets(old=>old.map((p,i)=>{if(i!==activeSlot)return p;const other=Object.entries(p.evs).filter(([k])=>k!==key).reduce((s,[,n])=>s+n,0);return{...p,evs:{...p.evs,[key]:Math.max(0,Math.min(32,Math.min(66-other,Math.round(v))))}};}));}
+ function updateMove(i:number,v:string){setSets(old=>old.map((p,j)=>j===activeSlot?{...p,moves:p.moves.map((m,k)=>k===i?v:m)}:p));}
+ function choosePokemon(p:Row){const f=forms.find(x=>String(x.pokemon_id)===String(p.id));update('species',val(p,['name_zh_tw','name_en']));update('form',f?val(f,['form_name_zh_tw','form_key']):'');update('moves',['','','','']);setPicker(null);setQuery('');}
+ function openMove(i:number){setMoveIndex(i);setQuery('');setFilterType('全部');setFilterCategory('全部');setPicker('move');}
+ function chooseMove(m:Row){updateMove(moveIndex,val(m,['name_zh_tw','name_en']));setPicker(null);}
+ async function save(){if(!user)return;if(!name.trim()||!filled){setError('請輸入隊伍名稱並至少選擇一隻寶可夢。');return;}setBusy(true);setError('');try{const id=await saveTeam(user.id,{id:selectedId||undefined,name,description,isPublic,data:{pokemon:sets}});await refresh(id);setNotice('隊伍已保存，並建立新的版本。');}catch(e){setError(e instanceof Error?e.message:'保存失敗');}finally{setBusy(false);}}
+ async function del(){if(!user||!selectedId||!window.confirm('確定刪除這支隊伍及其所有版本？'))return;setBusy(true);try{const {error}=await getDb().from('teams').delete().eq('id',selectedId).eq('owner_id',user.id);if(error)throw error;newTeam();await refresh();setNotice('隊伍已刪除。');}catch(e){setError(e instanceof Error?e.message:'刪除失敗');}finally{setBusy(false);}}
+ function importTeam(){try{const parsed=parseShowdownTeam(importText);if(!parsed.pokemon.length)throw new Error('沒有解析到隊伍資料');const next=parsed.pokemon.slice(0,6);while(next.length<6)next.push(emptyPokemonSet());setSets(next);setShowImport(false);setImportText('');setNotice('已匯入 '+parsed.pokemon.length+' 隻寶可夢，請檢查後保存。');}catch(e){setError(e instanceof Error?e.message:'匯入失敗');}}
+ if(!user)return <section className="rounded-2xl border border-white/10 bg-slate-900 p-8"><h1 className="text-3xl font-black">我的隊伍</h1><p className="mt-3 text-slate-400">登入後即可建立與保存隊伍。</p></section>;
+ const natureEffect=(n:Row)=>{const up=n.stat_up||n.increased_stat||n.plus_stat,down=n.stat_down||n.decreased_stat||n.minus_stat;return up&&down?statLabel(up)+' ↑ / '+statLabel(down)+' ↓':'無能力修正';};
+ const natureName=(n:Row)=>val(n,['name_zh_tw','name_en'],'未知性格');
+ const panel='rounded-2xl border border-[#d8d0bd] bg-[#f7f4eb] text-[#292d34]';
+ return <div className="space-y-5">
+  <header className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-[11px] font-bold tracking-[.22em] text-[#d18479]">BATTLE PLATFORM / TEAM LAB</p><h1 className="mt-1 text-3xl font-black text-[#f6f2e8]">隊伍編輯室</h1><p className="mt-1 text-sm text-slate-400">建立、調整並保存你的六隻寶可夢配置。</p></div><div className="flex gap-2"><button onClick={()=>setShowImport(v=>!v)} className="rounded-xl border border-white/20 px-3 py-2 text-sm text-white"><Upload size={15} className="mr-1 inline"/>匯入 Showdown</button><button onClick={newTeam} className="rounded-xl bg-[#a83e3c] px-3 py-2 text-sm font-bold text-white"><Plus size={15} className="mr-1 inline"/>新建隊伍</button></div></header>
+  {error&&<p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-200">{error}</p>}{notice&&<p role="status" className="rounded-xl bg-emerald-900/50 p-3 text-sm text-emerald-200">{notice}</p>}
+  {showImport&&<section className={panel+' p-4'}><div className="flex justify-between font-bold"><h2>匯入 Showdown 隊伍</h2><button onClick={()=>setShowImport(false)}>關閉</button></div><textarea value={importText} onChange={e=>setImportText(e.target.value)} rows={7} className="mt-3 w-full rounded-xl border border-[#d6cfbf] bg-white p-3 font-mono text-sm"/><button onClick={importTeam} className="mt-2 rounded-lg bg-[#a83e3c] px-4 py-2 text-sm font-bold text-white">解析並載入</button></section>}
+  <div className="grid gap-4 xl:grid-cols-[245px_minmax(0,1fr)]">
+   <aside className={panel+' h-fit p-4'}><div className="mb-3 flex justify-between"><h2 className="font-bold">已保存隊伍</h2><span className="text-xs text-[#817b70]">{items.length} 支</span></div>{items.map(item=><button key={item.team.id} onClick={()=>selectTeam(item)} className="mb-2 w-full rounded-xl border border-[#d9d2c3] bg-white/70 p-3 text-left"><strong>{item.team.name}</strong><span className="mt-1 block text-xs text-[#817b70]">v{item.latest?.version??0} · {((item.latest?.team_data?.pokemon)||[]).filter(p=>p.species).length}/6</span></button>)}{!items.length&&<p className="rounded-xl border border-dashed border-[#cfc7b7] p-4 text-sm text-[#817b70]">還沒有保存的隊伍。</p>}</aside>
+   <section className={panel+' min-w-0 p-4 sm:p-5'}>
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><p className="text-[10px] font-bold tracking-[.2em] text-[#a83e3c]">YOUR SQUAD</p><h2 className="text-xl font-black">我的隊伍</h2></div><div className="flex gap-2"><input value={name} onChange={e=>setName(e.target.value)} placeholder="隊伍名稱" className="w-36 rounded-lg border border-[#d6cfbf] bg-white px-3 py-2 text-sm"/><label className="flex items-center gap-1 rounded-lg border border-[#d6cfbf] px-2 text-xs"><input type="checkbox" checked={isPublic} onChange={e=>setIsPublic(e.target.checked)}/>公開</label></div></div>
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">{sets.map((p,i)=>{const row=pokemon.find(x=>val(x,['name_zh_tw','name_en'])===p.species);return <button key={i} onClick={()=>{setActiveSlot(i);setPicker('pokemon');setQuery('');}} className={'relative flex min-h-[150px] flex-col items-center justify-center rounded-xl border-2 p-2 '+(activeSlot===i?'border-[#a83e3c] bg-[#f3e8df]':'border-[#b9a28d] bg-[#fffdf7] hover:border-[#a83e3c]')}><span className="absolute left-2 top-2 text-[10px] text-[#928b7e]">SLOT {i+1}</span>{p.species&&row?<img src={sprite(row.national_dex)} alt={p.species} className="h-20 w-20 object-contain" onError={e=>e.currentTarget.style.visibility='hidden'}/>:<span className="text-3xl text-[#b7b1a5]">＋</span>}<strong className="mt-1 text-sm">{p.species||'選擇寶可夢'}</strong>{p.species&&row&&<div className="mt-1 flex gap-1">{[val(row,['type_1']),val(row,['type_2'])].filter(Boolean).map(t=><span key={t} className="rounded-full px-2 py-0.5 text-[10px] text-white" style={{background:typeColor(t)}}>{typeName(t)}</span>)}</div>}<span className="absolute bottom-2 right-2 text-[10px] text-[#928b7e]">#{i+1}</span></button>;})}</div>
+    <div className="mt-5 border-t border-[#ddd6c7] pt-4"><div className="mb-3 flex items-center justify-between"><div><h3 className="font-bold">編輯位置 {activeSlot+1}</h3><p className="text-xs text-[#817b70]">選擇寶可夢、招式與能力分配。</p></div><button onClick={()=>{setPicker('pokemon');setQuery('');}} className="rounded-lg bg-[#a83e3c] px-3 py-2 text-sm font-bold text-white">選擇寶可夢</button></div>
+     <div className="grid gap-4 lg:grid-cols-2">
+      <div className="space-y-3 rounded-xl border border-[#ded7c8] bg-[#fffdf7] p-3"><h4 className="font-bold">寶可夢配置</h4><div className="grid grid-cols-2 gap-2"><label className="text-xs text-[#777166]">形態<select value={active.form} onChange={e=>update('form',e.target.value)} className="mt-1 w-full rounded-lg border border-[#d8d0bd] bg-white px-2 py-2 text-sm"><option value="">預設形態</option>{currentForms.map(f=><option key={String(f.id)} value={val(f,['form_name_zh_tw','form_key'])}>{val(f,['form_name_zh_tw','form_key'])}</option>)}</select></label><label className="text-xs text-[#777166]">暱稱<input value={active.nickname} onChange={e=>update('nickname',e.target.value)} className="mt-1 w-full rounded-lg border border-[#d8d0bd] bg-white px-2 py-2 text-sm"/></label><label className="text-xs text-[#777166]">持有道具<input value={active.item} onChange={e=>update('item',e.target.value)} className="mt-1 w-full rounded-lg border border-[#d8d0bd] bg-white px-2 py-2 text-sm"/></label><label className="text-xs text-[#777166]">特性<input value={active.ability} onChange={e=>update('ability',e.target.value)} className="mt-1 w-full rounded-lg border border-[#d8d0bd] bg-white px-2 py-2 text-sm"/></label></div>
+       <label className="block text-xs text-[#777166]">性格<select value={active.nature} onChange={e=>update('nature',e.target.value)} className="mt-1 w-full rounded-lg border border-[#d8d0bd] bg-white px-2 py-2 text-sm"><option value="">選擇性格</option>{natures.map(n=><option key={String(n.id)} value={natureName(n)}>{natureName(n)}　{natureEffect(n)}</option>)}</select></label>{active.nature&&<p className="rounded-lg bg-[#f1eee5] px-3 py-2 text-xs">性格效果：{natureEffect(natures.find(n=>natureName(n)===active.nature)||{})}</p>}
+       <div className="grid grid-cols-2 gap-2">{[0,1,2,3].map(i=>{const m=moves.find(x=>val(x,['name_zh_tw','name_en'])===active.moves[i]);return <button key={i} onClick={()=>openMove(i)} className="min-w-0 rounded-lg border border-[#d8d0bd] bg-white p-2 text-left hover:border-[#a83e3c]"><span className="block text-[10px] text-[#8a8377]">招式 {i+1}</span><strong className="block truncate text-sm">{active.moves[i]||'＋ 選擇招式'}</strong>{m&&<span className="mt-1 flex flex-wrap gap-1"><span className="rounded px-1.5 py-0.5 text-[10px] text-white" style={{background:typeColor(m.type)}}>{typeName(m.type)}</span><span className="text-[10px] text-[#817b70]">{val(m,['category_zh_tw','category','damage_class'])} · 威力 {m.power??'—'}</span></span>}</button>;})}</div>
       </div>
+      <div className="space-y-3 rounded-xl border border-[#ded7c8] bg-[#fffdf7] p-3"><div className="flex items-start justify-between"><div><h4 className="font-bold">能力分配</h4><p className="mt-1 text-xs text-[#817b70]">Champions SP · 單項上限 32</p></div><span className="rounded-full bg-[#e8e2d3] px-3 py-1 text-xs font-bold">SP {spTotal} / 66</span></div><div className="space-y-4">{stats.map(([key,label])=><div key={key} className="grid grid-cols-[35px_minmax(0,1fr)_38px] items-center gap-2"><span className="text-xs font-semibold">{label}</span><input aria-label={label+' SP'} type="range" min="0" max="32" step="1" value={active.evs[key]} onChange={e=>setSP(key,Number(e.target.value))} className="team-sp-slider" style={{'--fill':(active.evs[key]/32*100)+'%'} as React.CSSProperties}/><input type="number" min="0" max="32" value={active.evs[key]} onChange={e=>setSP(key,Number(e.target.value)||0)} className="w-full rounded-md border border-[#d8d0bd] bg-white px-1 py-1.5 text-center text-sm"/></div>)}</div><div className="flex items-center justify-between border-t border-[#e6e0d4] pt-2"><span className="text-xs text-[#817b70]">剩餘 SP：{66-spTotal}</span><button onClick={()=>setSets(old=>old.map((p,i)=>i===activeSlot?{...p,evs:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0}}:p))} className="text-xs text-[#a83e3c]"><RotateCcw size={12} className="mr-1 inline"/>重設分配</button></div><p className="text-[11px] text-[#8a8377]">拖曳時固定在原列，不會覆蓋其他能力列。</p></div>
+     </div>
     </div>
-
-    {error&&<p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-200">{error}</p>}
-    {notice&&<p role="status" className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm text-emerald-200">{notice}</p>}
-
-    {showImport&&<section className="rounded-2xl border border-cyan-300/20 bg-slate-900 p-5">
-      <div className="flex items-center justify-between"><h2 className="font-bold">匯入 Pokémon Showdown 隊伍</h2><button onClick={()=>setShowImport(false)} className="text-sm text-slate-400">關閉</button></div>
-      <textarea value={importText} onChange={e=>setImportText(e.target.value)} rows={8} placeholder="貼上 Showdown 匯出文字（每隻寶可夢以空行分隔）" className="mt-3 w-full rounded-xl border border-white/15 bg-slate-950 p-3 font-mono text-sm outline-none focus:border-cyan-300"/>
-      <button onClick={handleImport} className="mt-3 rounded-lg bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950">解析並載入</button>
-    </section>}
-
-    <div className="grid gap-5 lg:grid-cols-[280px_1fr]">
-      <aside className="rounded-2xl border border-white/10 bg-slate-900 p-4">
-        <div className="mb-3 flex items-center justify-between"><h2 className="font-bold">已保存隊伍</h2><span className="text-xs text-slate-500">{items.length} 支</span></div>
-        <div className="space-y-2">
-          {items.map(item=><button key={item.team.id} onClick={()=>selectTeam(item)} className={`w-full rounded-xl border p-3 text-left ${selectedId===item.team.id?'border-cyan-300/60 bg-cyan-300/10':'border-white/10 hover:border-white/25'}`}>
-            <div className="truncate font-semibold">{item.team.name}</div>
-            <div className="mt-1 flex items-center justify-between text-xs text-slate-500"><span>v{item.latest?.version??0} · {((item.latest?.team_data?.pokemon)||[]).filter(p=>p.species).length}/6</span><span>{item.team.is_public?'公開':'私人'}</span></div>
-          </button>)}
-          {!items.length&&<p className="rounded-xl border border-dashed border-white/15 p-4 text-sm text-slate-500">還沒有保存的隊伍。</p>}
-        </div>
-      </aside>
-
-      <section className="min-w-0 rounded-2xl border border-white/10 bg-slate-900 p-5">
-        <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto]">
-          <label className="text-sm text-slate-400">隊伍名稱<input value={name} onChange={e=>setName(e.target.value)} maxLength={60} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white outline-none focus:border-cyan-300"/></label>
-          <label className="text-sm text-slate-400">隊伍描述<input value={description} onChange={e=>setDescription(e.target.value)} maxLength={160} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white outline-none focus:border-cyan-300"/></label>
-          <label className="flex items-end gap-2 pb-2 text-sm text-slate-300"><input type="checkbox" checked={isPublic} onChange={e=>setIsPublic(e.target.checked)}/> 公開隊伍</label>
-        </div>
-
-        <div className="mt-5 grid grid-cols-3 gap-2 sm:grid-cols-6">
-          {sets.map((p,i)=><button key={i} onClick={()=>setActiveSlot(i)} className={`rounded-xl border px-2 py-3 text-center ${activeSlot===i?'border-cyan-300 bg-cyan-300/10':'border-white/10 bg-slate-950 hover:border-white/25'}`}>
-            <span className="block text-xs text-slate-500">位置 {i+1}</span><span className="mt-1 block truncate text-sm font-semibold">{p.species||'空欄'}</span>
-          </button>)}
-        </div>
-
-        <div className="mt-5 grid gap-4 xl:grid-cols-2">
-          <div className="space-y-3">
-            <h3 className="font-bold text-cyan-200">寶可夢資料</h3>
-            <label className="block text-sm text-slate-400">寶可夢名稱<input value={active.species} onChange={e=>updateSlot('species',e.target.value)} placeholder="輸入寶可夢名稱（可使用中文或英文）" className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white outline-none focus:border-cyan-300"/></label>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="text-sm text-slate-400">形態<input value={active.form} onChange={e=>updateSlot('form',e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label>
-              <label className="text-sm text-slate-400">暱稱<input value={active.nickname} onChange={e=>updateSlot('nickname',e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label>
-              <label className="text-sm text-slate-400">持有道具<input value={active.item} onChange={e=>updateSlot('item',e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label>
-              <label className="text-sm text-slate-400">特性<input value={active.ability} onChange={e=>updateSlot('ability',e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label>
-              <label className="text-sm text-slate-400">性格<input value={active.nature} onChange={e=>updateSlot('nature',e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label>
-              <label className="text-sm text-slate-400">太晶屬性<input value={active.teraType} onChange={e=>updateSlot('teraType',e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label>
-            </div>
-            <label className="block max-w-40 text-sm text-slate-400">等級<input type="number" min={1} max={100} value={active.level} onChange={e=>updateSlot('level',Number(e.target.value))} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label>
-            <h3 className="pt-2 font-bold text-cyan-200">招式（最多四招）</h3>
-            <div className="grid grid-cols-2 gap-2">{[0,1,2,3].map(i=><input key={i} value={active.moves[i]||''} onChange={e=>updateMove(i,e.target.value)} placeholder={`招式 ${i+1}`} className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-sm text-white"/>)}</div>
-          </div>
-          <div className="space-y-4">
-            <h3 className="font-bold text-cyan-200">努力值（EV）</h3>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{stats.map(([key,label])=><label key={key} className="text-xs text-slate-400">{label}<input type="number" min={0} max={252} value={active.evs[key]} onChange={e=>updateStat('evs',key,Number(e.target.value))} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-2.5 py-2 text-sm text-white"/></label>)}</div>
-            <div className="flex items-center justify-between text-sm"><span className="text-slate-400">EV 總和</span><strong className={evTotal>510?'text-rose-300':'text-cyan-200'}>{evTotal} / 510</strong></div>
-            <h3 className="pt-2 font-bold text-cyan-200">個體值（IV）</h3>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{stats.map(([key,label])=><label key={key} className="text-xs text-slate-400">{label}<input type="number" min={0} max={31} value={active.ivs[key]} onChange={e=>updateStat('ivs',key,Number(e.target.value))} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-2.5 py-2 text-sm text-white"/></label>)}</div>
-            <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3 text-sm text-slate-400">隊伍概況：<strong className="text-white">{filled} / 6</strong> 隻已填寫。保存後會建立新的版本，先前版本不會被覆蓋。</div>
-            {current?.latest&&<p className="text-xs text-slate-500">目前選擇：版本 {current.latest.version} · {new Date(current.latest.created_at).toLocaleString('zh-TW')}</p>}
-          </div>
-        </div>
-
-        <div className="mt-6 flex flex-wrap justify-between gap-3 border-t border-white/10 pt-5">
-          {selectedId?<button onClick={handleDelete} disabled={busy} className="inline-flex items-center gap-2 rounded-lg border border-rose-400/25 px-4 py-2.5 text-sm text-rose-300 hover:bg-rose-400/10"><Trash2 size={16}/> 刪除隊伍</button>:<span className="text-xs text-slate-500">新增隊伍後可保存多個版本</span>}
-          <button onClick={handleSave} disabled={busy} className="inline-flex items-center gap-2 rounded-lg bg-cyan-300 px-5 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-50"><Save size={16}/>{busy?'保存中…':'保存隊伍'}</button>
-        </div>
-      </section>
-    </div>
-  </div>;
+    <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#ddd6c7] pt-4"><span className="text-sm text-[#635d52]">已配置 <b>{filled}/6</b> 隻寶可夢</span><div className="flex flex-wrap gap-2"><input value={description} onChange={e=>setDescription(e.target.value)} placeholder="隊伍描述（選填）" className="w-44 rounded-lg border border-[#d6cfbf] bg-white px-3 py-2 text-sm"/>{selectedId&&<button onClick={del} disabled={busy} className="rounded-lg border border-[#c98b83] px-3 py-2 text-sm text-[#a83e3c]"><Trash2 size={14} className="mr-1 inline"/>刪除</button>}<button onClick={save} disabled={busy} className="rounded-lg bg-[#a83e3c] px-4 py-2 text-sm font-bold text-white">{busy?'保存中…':'保存隊伍'}</button></div></div>
+   </section>
+  </div>
+  {picker&&<div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#080d1b]/75 p-3 backdrop-blur-sm" onMouseDown={e=>{if(e.target===e.currentTarget)setPicker(null);}}><section className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#d8d0bd] bg-[#f8f5ec] text-[#292d34] shadow-2xl"><header className="flex items-center justify-between border-b border-[#ddd6c7] px-4 py-3"><div><p className="text-[10px] font-bold tracking-widest text-[#a83e3c]">SELECT DATA</p><h3 className="font-bold">{picker==='pokemon'?'選擇寶可夢':'選擇招式'} · 位置 {activeSlot+1}</h3></div><button onClick={()=>setPicker(null)} aria-label="關閉" className="p-2"><X size={18}/></button></header><div className="space-y-3 border-b border-[#ddd6c7] p-3"><div className="flex items-center gap-2 rounded-xl border border-[#d6cfbf] bg-white px-3"><Search size={16}/><input autoFocus value={query} onChange={e=>setQuery(e.target.value)} placeholder={picker==='pokemon'?'搜尋寶可夢名稱或圖鑑編號':'搜尋招式名稱'} className="w-full bg-transparent py-2.5 text-sm outline-none"/></div>{picker==='move'&&<><div className="flex flex-wrap gap-1.5">{['全部','物理','特殊','變化'].map(c=><button key={c} onClick={()=>setFilterCategory(c==='全部'?'全部':c)} className={'rounded-full border px-3 py-1 text-xs '+(filterCategory===c?'border-[#a83e3c] bg-[#a83e3c] text-white':'border-[#d8d0bd] bg-white')}>{c==='全部'?'全部類型':c}</button>)}</div><div className="flex flex-wrap gap-1.5"><button onClick={()=>setFilterType('全部')} className={'rounded-full border px-2.5 py-1 text-xs '+(filterType==='全部'?'bg-[#393d42] text-white':'bg-white')}>全部屬性</button>{Object.values(names).map(t=><button key={t} onClick={()=>setFilterType(t)} className="rounded-full border px-2.5 py-1 text-xs" style={{borderColor:typeColor(t),background:filterType===t?typeColor(t):'white',color:filterType===t?'white':'#292d34'}}>{t}</button>)}</div></>}</div><div className="min-h-0 flex-1 overflow-y-auto">{picker==='pokemon'?<div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 md:grid-cols-4">{filteredPokemon.map(p=><button key={String(p.id)} onClick={()=>choosePokemon(p)} className="flex items-center gap-2 rounded-xl border border-[#ded7c8] bg-white p-2 text-left hover:border-[#a83e3c]"><img src={sprite(p.national_dex)} alt="" className="h-14 w-14 object-contain"/><span className="min-w-0"><b className="block truncate text-sm">{val(p,['name_zh_tw','name_en'])}</b><small className="text-[#817b70]">No. {p.national_dex??'—'}</small></span></button>)}</div>:<div className="divide-y divide-[#e5dfd3]">{filteredMoves.map(m=><button key={String(m.id)} onClick={()=>chooseMove(m)} className="grid w-full grid-cols-[minmax(0,1.4fr)_75px_65px_70px_45px] items-center gap-2 px-3 py-3 text-left text-sm odd:bg-white/70 hover:bg-[#f0e9dc]"><span className="min-w-0"><b className="block truncate">{val(m,['name_zh_tw','name_en'])}</b><small className="text-[#817b70]">{val(m,['name_en'])}</small></span><span><i className="rounded-full px-2 py-1 text-[11px] not-italic text-white" style={{background:typeColor(m.type)}}>{typeName(m.type)}</i></span><span className="text-xs">{val(m,['category_zh_tw','category','damage_class'])}</span><span className="text-xs">威力 {m.power??'—'}</span><span className="text-xs">PP {m.pp??'—'}</span></button>)}</div>}</div><footer className="flex items-center justify-between border-t border-[#ddd6c7] px-4 py-2 text-xs text-[#817b70]"><span>{picker==='pokemon'?filteredPokemon.length:filteredMoves.length} 筆結果</span><button onClick={()=>setPicker(null)} className="rounded-lg border border-[#d6cfbf] px-3 py-1.5">關閉</button></footer></section></div>}
+ </div>;
 }
