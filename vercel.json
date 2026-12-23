@@ -1,6 +1,6 @@
 {
   "framework": "vite",
-  "installCommand": "mkdir -p public && curl -fsSL https://pokemon-battle-platform-dechan0522-5909.vercel.app/source.tar.gz -o public/source.tar.gz && tar -xzf public/source.tar.gz -C . && npm install",
+  "installCommand": "mkdir -p public && curl -fsSL https://sb-65x9ntk6im6a.vercel.run/source.tar.gz -o public/source.tar.gz && tar -xzf public/source.tar.gz -C . && npm install",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
