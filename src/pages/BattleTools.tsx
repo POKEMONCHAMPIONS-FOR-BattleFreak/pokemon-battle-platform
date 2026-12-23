@@ -80,7 +80,7 @@ function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,t
  if(item==='expert-belt'&&effectiveness(move.type||'normal',defForm)>1)modifier*=1.2;
  if(physical&&item==='muscle-band')modifier*=1.1;
  if(!physical&&item==='wise-glasses')modifier*=1.1;
- const typeBoostItems:Record<string,string>={charcoal:'fire',mystic-water:'water',magnet:'electric',miracle-seed:'grass',never-melt-ice:'ice',black-belt:'fighting',poison-barb:'poison',soft-sand:'ground',sharp-beak:'flying',twisted-spoon:'psychic',silver-powder:'bug',hard-stone:'rock',spell-tag:'ghost',dragon-fang:'dragon',black-glasses:'dark',metal-coat:'steel',silk-scarf:'normal',pixie-plate:'fairy'};
+ const typeBoostItems:Record<string,string>={charcoal:'fire','mystic-water':'water',magnet:'electric','miracle-seed':'grass','never-melt-ice':'ice','black-belt':'fighting','poison-barb':'poison','soft-sand':'ground','sharp-beak':'flying','twisted-spoon':'psychic','silver-powder':'bug','hard-stone':'rock','spell-tag':'ghost','dragon-fang':'dragon','black-glasses':'dark','metal-coat':'steel','silk-scarf':'normal','pixie-plate':'fairy'};
  if(typeBoostItems[item]===move.type)modifier*=1.2;
  if(item==='adamant-orb'&&attacker.form.includes('dialga')&&['steel','dragon'].includes(move.type||''))modifier*=1.2;
  if(item==='lustrous-orb'&&attacker.form.includes('palkia')&&['water','dragon'].includes(move.type||''))modifier*=1.2;
@@ -100,6 +100,7 @@ function Field({label,children}:{label:string;children:React.ReactNode}){return 
 function SidePanel({title,side,setSide,mode}:{title:string;side:Side;setSide:(s:Side)=>void;mode:'speed'|'damage'}) {
  const f=getForm(side);const actual=statsFor(side);
  const [pickerOpen,setPickerOpen]=useState(false);const [pokemonQuery,setPokemonQuery]=useState('');const [selectedTypes,setSelectedTypes]=useState<string[]>([]);
+ const [movePickerSlot,setMovePickerSlot]=useState<number|null>(null);const [selectedMoveTypes,setSelectedMoveTypes]=useState<string[]>([]);
  const typeLabels:Record<string,string>={normal:'一般',fire:'火',water:'水',electric:'電',grass:'草',ice:'冰',fighting:'格鬥',poison:'毒',ground:'地面',flying:'飛行',psychic:'超能力',bug:'蟲',rock:'岩石',ghost:'幽靈',dragon:'龍',dark:'惡',steel:'鋼',fairy:'妖精'};
  const typeColors:Record<string,string>={normal:'#999780',fire:'#d85b42',water:'#4b91d2',electric:'#d9ae35',grass:'#58a66b',ice:'#70b8c5',fighting:'#b85d52',poison:'#9661a6',ground:'#b78a4a',flying:'#8a83c4',psychic:'#c35b8c',bug:'#8a9b43',rock:'#a18b50',ghost:'#705a9d',dragon:'#6b70bb',dark:'#665b55',steel:'#7b8a9b',fairy:'#c77fa9'};
  const megaStone=catalog.mega_stones.find(x=>x.species_name_en===catalog.forms.find(y=>y.source_slug===side.form)?.species_name_en);
