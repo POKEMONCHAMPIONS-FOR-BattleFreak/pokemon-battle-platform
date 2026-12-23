@@ -41,13 +41,15 @@ const variants = [
   ['squawkabilly-green-plumage','squawkabilly-blue-plumage','怒鸚哥（藍羽毛）',10260],
   ['squawkabilly-green-plumage','squawkabilly-white-plumage','怒鸚哥（白羽毛）',10262],
   ['sinistcha','sinistcha-masterpiece','來悲粗茶（傑作）',10233],
-  ['dudunsparce','dudunsparce-three-segment','三節棘龍（三節形態）',10255],
   ['oricorio-baile','oricorio-pom-pom','花舞鳥（啪滋啪滋風格）',10123],
   ['oricorio-baile','oricorio-pau','花舞鳥（呼拉呼拉風格）',10124],
   ['oricorio-baile','oricorio-sensu','花舞鳥（輕盈輕盈風格）',10125],
 ];
 for (const [base,slug,label,sprite] of variants) clone(base,slug,label,sprite);
 
+// Additional forms visible in the supplied roster are separate recruit entries.
+const mausholdFour = find('maushold-family-of-four');
+if (mausholdFour) { mausholdFour.team_selectable = true; mausholdFour.regulation_status = 'screenshot_roster'; }
 // Blue and white plumage are visible as separate entries in the supplied roster.
 for (const slug of ['squawkabilly-blue-plumage','squawkabilly-white-plumage']) {
   const form=find(slug);
