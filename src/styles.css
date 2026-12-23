@@ -26,3 +26,7 @@ button, a { transition: color 150ms ease, background-color 150ms ease, border-co
 .champions-range::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:#a83e3c;border:3px solid #fff;box-shadow:0 0 0 1px #a83e3c}
 .champions-range:focus-visible{outline:2px solid #a83e3c;outline-offset:4px}
 
+
+/* Keep foreground text white on action buttons and colored type badges. */
+.teams-editor [class~="bg-cyan-300"]{color:#fff!important}
+.teams-editor span[style*="background"]{color:#fff!important}
