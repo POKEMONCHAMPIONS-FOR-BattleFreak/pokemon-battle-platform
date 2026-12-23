@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Plus, Save, Trash2, Upload, X, Search, RotateCcw } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Plus, Trash2, Upload, X, Search, RotateCcw } from 'lucide-react';
 import { useAuth } from '../components/AuthProvider';
-import { emptyPokemonSet, explainDbError, getDb, loadTeams, saveTeam, type PokemonSet, type TeamData } from '../lib/db';
+import { emptyPokemonSet, getDb, loadTeams, saveTeam, type PokemonSet, type TeamData } from '../lib/db';
 import { parseShowdownTeam } from '../lib/showdown';
 
 const stats=[['hp','HP'],['atk','攻擊'],['def','防禦'],['spa','特攻'],['spd','特防'],['spe','速度']] as const;
@@ -23,7 +23,7 @@ export function Teams(){
  const [showImport,setShowImport]=useState(false),[importText,setImportText]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [pokemon,setPokemon]=useState<Row[]>([]),[forms,setForms]=useState<Row[]>([]),[moves,setMoves]=useState<Row[]>([]),[natures,setNatures]=useState<Row[]>([]);
  const [picker,setPicker]=useState<'pokemon'|'move'|null>(null),[moveIndex,setMoveIndex]=useState(0),[query,setQuery]=useState(''),[filterType,setFilterType]=useState('全部'),[filterCategory,setFilterCategory]=useState('全部');
- const current=useMemo(()=>items.find(x=>x.team.id===selectedId),[items,selectedId]),active=sets[activeSlot],filled=sets.filter(x=>x.species.trim()).length,spTotal=Object.values(active.evs).reduce((a,b)=>a+b,0);
+ const active=sets[activeSlot],filled=sets.filter(x=>x.species.trim()).length,spTotal=Object.values(active.evs).reduce((a,b)=>a+b,0);
  const currentPokemon=pokemon.find(p=>val(p,['name_zh_tw','name_en'])===active.species);
  const currentForms=forms.filter(f=>String(f.pokemon_id)===String(currentPokemon?.id));
  const filteredPokemon=pokemon.filter(p=>!query||[p.name_zh_tw,p.name_en,p.national_dex].some(v=>String(v??'').toLowerCase().includes(query.toLowerCase())));
