@@ -41,8 +41,6 @@ const variants = [
   ['squawkabilly-green-plumage','squawkabilly-blue-plumage','怒鸚哥（藍羽毛）',10260],
   ['squawkabilly-green-plumage','squawkabilly-white-plumage','怒鸚哥（白羽毛）',10262],
   ['sinistcha','sinistcha-masterpiece','來悲粗茶（傑作）',10233],
-  ['polteageist','polteageist-antique','怖思壺（真品）',10231],
-  ['maushold','maushold-family-of-three','一家鼠（三隻家庭）',10257],
   ['dudunsparce','dudunsparce-three-segment','三節棘龍（三節形態）',10255],
   ['oricorio-baile','oricorio-pom-pom','花舞鳥（啪滋啪滋風格）',10123],
   ['oricorio-baile','oricorio-pau','花舞鳥（呼拉呼拉風格）',10124],
