@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Clock3, History, RefreshCw, Users, X } from 'lucide-react';
+import { Clock3, History, RefreshCw, Users, X, Search, SlidersHorizontal } from 'lucide-react';
 import rawCatalog from '../data/champions-md-catalog.json';
 
 type CatalogForm = {
@@ -15,13 +15,18 @@ type CatalogForm = {
   team_selectable: boolean;
   regulation_status: string;
 };
+type CatalogEntry = { slug: string; name_zh_tw: string; name_en: string; type?: string; type_slug?: string; type_en?: string };
+const TYPE_ORDER = ['一般','火','水','電','草','冰','格鬥','毒','地面','飛行','超能力','蟲','岩石','幽靈','龍','惡','鋼','妖精'];
+const TYPE_ALIASES: Record<string,string> = { normal:'一般',fire:'火',water:'水',electric:'電',grass:'草',ice:'冰',fighting:'格鬥',poison:'毒',ground:'地面',flying:'飛行',psychic:'超能力',bug:'蟲',rock:'岩石',ghost:'幽靈',dragon:'龍',dark:'惡',steel:'鋼',fairy:'妖精' };
+const toTypeZh = (value: unknown) => { const raw=String(value??'').trim(); return TYPE_ALIASES[raw.toLowerCase()] || raw.replace(/系$/,''); };
+const getMoveType = (move: CatalogEntry) => { const item=move as CatalogEntry & Record<string,unknown>; return toTypeZh(item.type_zh_tw ?? item.type_name_zh_tw ?? item.type ?? item.type_slug ?? item.move_type ?? item.type_en ?? item.type_name ?? item.category); };
 type RecruitRecord = {
   id: string;
   createdAt: string;
   lineup: string[];
   recruited: string | null;
 };
-const catalog = rawCatalog as unknown as { forms: CatalogForm[] };
+const catalog = rawCatalog as unknown as { forms: CatalogForm[]; moves: CatalogEntry[]; abilities: CatalogEntry[]; learnsets: Record<string,string[]> };
 const STORAGE_KEY = 'champions-recruit-history-v1';
 
 function makeId() {
@@ -61,12 +66,34 @@ export function Pokedex() {
   const [history, setHistory] = useState<RecruitRecord[]>(readHistory);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(true);
+  const [activeCriteria, setActiveCriteria] = useState<('type'|'ability'|'move')[]>(['type','ability','move']);
+  const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
+  const [selectedAbilities, setSelectedAbilities] = useState<string[]>([]);
+  const [selectedMoves, setSelectedMoves] = useState<string[]>([]);
+  const [selectedMoveTypes, setSelectedMoveTypes] = useState<string[]>([]);
+  const [abilitySearch, setAbilitySearch] = useState('');
+  const [moveSearch, setMoveSearch] = useState('');
+  const [formSearch, setFormSearch] = useState('');
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(0, 20)));
   }, [history]);
 
   const currentRecord = history.find((record) => record.id === currentId) ?? null;
+  const filteredRoster = useMemo(() => {
+    const q=formSearch.trim().toLowerCase();
+    return roster.filter(form => {
+      const learnset=catalog.learnsets?.[form.source_slug] || [];
+      if(activeCriteria.includes('type') && selectedTypes.length && !selectedTypes.some(type => [form.type_1,form.type_2].filter(Boolean).map(toTypeZh).includes(type))) return false;
+      if(activeCriteria.includes('ability') && selectedAbilities.length && !selectedAbilities.some(slug => form.ability_slugs.includes(slug))) return false;
+      if(activeCriteria.includes('move') && selectedMoves.length && !selectedMoves.every(slug => learnset.includes(slug))) return false;
+      if(q && ![form.form_name_zh_tw,form.species_name_zh_tw,form.species_name_en,form.source_slug,String(form.national_dex)].join(' ').toLowerCase().includes(q)) return false;
+      return true;
+    }).sort((a,b)=>a.national_dex-b.national_dex);
+  },[roster,activeCriteria,selectedTypes,selectedAbilities,selectedMoves,formSearch]);
+  const visibleAbilities = catalog.abilities.filter(a => !abilitySearch.trim() || (a.name_zh_tw+' '+a.name_en+' '+a.slug).toLowerCase().includes(abilitySearch.trim().toLowerCase()));
+  const visibleMoves = catalog.moves.filter(m => (!selectedMoveTypes.length || selectedMoveTypes.includes(getMoveType(m))) && (!moveSearch.trim() || (m.name_zh_tw+' '+m.name_en+' '+m.slug).toLowerCase().includes(moveSearch.trim().toLowerCase())));
   const currentLineup = currentRecord
     ? currentRecord.lineup.map((slug) => roster.find((form) => form.source_slug === slug)).filter((form): form is CatalogForm => Boolean(form))
     : [];
@@ -125,6 +152,26 @@ export function Pokedex() {
           <div className="flex items-center gap-2 text-xs text-slate-400"><Clock3 size={15}/>每輪限錄用 1 隻</div>
         </div>
         {roster.length !== 306 && <p className="relative mt-3 text-xs text-amber-300">目前資料集辨識到 {roster.length} 個可錄用形態，與目標 306 隻不符；請先核對名單，避免使用不完整的抽取池。</p>}
+      </section>
+
+
+      <section className="overflow-hidden rounded-2xl border border-white/10 bg-slate-950/70">
+        <button type="button" onClick={() => setFiltersOpen(v=>!v)} className="flex w-full items-center justify-between px-4 py-3 text-left">
+          <span className="flex items-center gap-2 font-bold"><SlidersHorizontal size={17} className="text-cyan-300"/> 寶可夢條件篩選</span>
+          <span className="text-xs text-slate-400">{filteredRoster.length} / {roster.length} 隻符合 · {filtersOpen?'收合':'展開'}</span>
+        </button>
+        {filtersOpen && <div className="space-y-3 border-t border-white/10 p-3">
+          <div className="flex flex-wrap gap-1.5">{([{id:'type',label:'屬性'},{id:'ability',label:'特性'},{id:'move',label:'招式'}] as const).map(item=><button key={item.id} type="button" onClick={()=>setActiveCriteria(old=>old.includes(item.id)?(old.length>1?old.filter(x=>x!==item.id):old):old.length<3?[...old,item.id]:old)} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${activeCriteria.includes(item.id)?'border-cyan-300 bg-cyan-300 text-slate-950':'border-white/10 bg-slate-900 text-slate-300'}`}>{item.label}</button>)}</div>
+          <div className="grid gap-3 lg:grid-cols-3">
+            {activeCriteria.includes('type') && <div><p className="mb-1.5 text-xs font-semibold text-slate-300">寶可夢屬性</p><div className="flex flex-wrap gap-1.5">{TYPE_ORDER.map(type=><button key={type} type="button" onClick={()=>setSelectedTypes(old=>old.includes(type)?old.filter(x=>x!==type):[...old,type])} className={`rounded-lg border px-2 py-1 text-xs ${selectedTypes.includes(type)?'border-cyan-300 bg-cyan-300 text-slate-950':'border-white/10 bg-slate-900 text-slate-300'}`}>{typeIcons[type]} {type}</button>)}</div></div>}
+            {activeCriteria.includes('ability') && <div><p className="mb-1.5 text-xs font-semibold text-slate-300">特性</p><input value={abilitySearch} onChange={e=>setAbilitySearch(e.target.value)} placeholder="搜尋特性…" className="mb-1.5 w-full rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-xs"/><div className="max-h-40 overflow-y-auto rounded-lg border border-white/10 bg-slate-900 p-2"><div className="flex flex-wrap gap-1">{visibleAbilities.map(a=><button key={a.slug} type="button" onClick={()=>setSelectedAbilities(old=>old.includes(a.slug)?old.filter(x=>x!==a.slug):[...old,a.slug])} className={`rounded-md border px-2 py-1 text-xs ${selectedAbilities.includes(a.slug)?'border-cyan-300 bg-cyan-300 text-slate-950':'border-white/10 bg-slate-950 text-slate-300'}`}>{a.name_zh_tw}</button>)}</div></div></div>}
+            {activeCriteria.includes('move') && <div><p className="mb-1.5 text-xs font-semibold text-slate-300">招式</p><div className="mb-1.5 flex flex-wrap gap-1">{TYPE_ORDER.map(type=><button key={type} type="button" onClick={()=>setSelectedMoveTypes(old=>old.includes(type)?old.filter(x=>x!==type):[...old,type])} className={`rounded-md border px-1.5 py-1 text-[10px] ${selectedMoveTypes.includes(type)?'border-emerald-300 bg-emerald-300 text-slate-950':'border-white/10 bg-slate-900 text-slate-400'}`}>{type}</button>)}</div><input value={moveSearch} onChange={e=>setMoveSearch(e.target.value)} placeholder="搜尋招式…" className="mb-1.5 w-full rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-xs"/><div className="max-h-40 overflow-y-auto rounded-lg border border-white/10 bg-slate-900 p-2">{TYPE_ORDER.map(type=>{const moves=visibleMoves.filter(m=>getMoveType(m)===type);return moves.length?<div key={type} className="mb-2"><p className="mb-1 text-[10px] font-bold text-emerald-200">{type}</p><div className="flex flex-wrap gap-1">{moves.map(m=><button key={m.slug} type="button" onClick={()=>setSelectedMoves(old=>old.includes(m.slug)?old.filter(x=>x!==m.slug):[...old,m.slug])} className={`rounded-md border px-2 py-1 text-xs ${selectedMoves.includes(m.slug)?'border-emerald-300 bg-emerald-300 text-slate-950':'border-white/10 bg-slate-950 text-slate-300'}`}>{m.name_zh_tw}</button>)}</div></div>:null})}</div></div>}
+          </div>
+          <div className="flex flex-wrap gap-2"><input value={formSearch} onChange={e=>setFormSearch(e.target.value)} placeholder="搜尋寶可夢…" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-xs"/><button type="button" onClick={()=>{setSelectedTypes([]);setSelectedAbilities([]);setSelectedMoves([]);setSelectedMoveTypes([]);setAbilitySearch('');setMoveSearch('');setFormSearch('');setActiveCriteria(['type','ability','move']);}} className="rounded-lg border border-white/15 px-3 py-2 text-xs">清除條件</button></div>
+          <div className="text-xs text-slate-500">特性：符合任一項；招式：必須全部學會；不同條件類別同時成立。</div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{filteredRoster.slice(0,12).map(form=><div key={form.source_slug} className="flex items-center gap-2 rounded-lg border border-white/10 bg-slate-900/80 p-2"><img src={form.sprite_url} alt="" className="h-12 w-12 object-contain"/><div className="min-w-0"><p className="truncate text-xs font-semibold">{form.form_name_zh_tw}</p><p className="text-[10px] text-slate-500">{[form.type_1,form.type_2].filter(Boolean).map(t=>String(t)).join(' / ')}</p></div></div>)}</div>
+          {filteredRoster.length>12 && <p className="text-right text-[10px] text-slate-500">顯示前 12 隻；共 {filteredRoster.length} 隻符合</p>}
+        </div>}
       </section>
 
       {currentRecord ? (
