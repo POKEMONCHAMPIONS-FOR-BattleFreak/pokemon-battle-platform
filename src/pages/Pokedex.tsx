@@ -1,113 +1,209 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Search, Database, RefreshCw } from 'lucide-react';
+import { Clock3, History, RefreshCw, Users, X } from 'lucide-react';
 import rawCatalog from '../data/champions-md-catalog.json';
-import { getDb, explainDbError } from '../lib/db';
 
-type Tab='pokemon'|'moves'|'abilities'|'items'|'natures'|'combo';
-type CatalogForm={source_slug:string;species_name_zh_tw:string;species_name_en:string;form_name_zh_tw:string;national_dex:number;type_1:string;type_2:string|null;ability_slugs:string[];sprite_url:string;team_selectable:boolean;regulation_status:string};
-type CatalogEntry={slug:string;name_zh_tw:string;name_en:string;type?:string};
-const champions=rawCatalog as unknown as {forms:CatalogForm[];moves:CatalogEntry[];abilities:CatalogEntry[];learnsets:Record<string,string[]>};
-const TYPE_ORDER=['一般','火','水','電','草','冰','格鬥','毒','地面','飛行','超能力','蟲','岩石','幽靈','龍','惡','鋼','妖精'];
-const TYPE_ALIASES:Record<string,string>={normal:'一般',fire:'火',water:'水',electric:'電',grass:'草',ice:'冰',fighting:'格鬥',poison:'毒',ground:'地面',flying:'飛行',psychic:'超能力',bug:'蟲',rock:'岩石',ghost:'幽靈',dragon:'龍',dark:'惡',steel:'鋼',fairy:'妖精',normal_type:'一般'};
-const toTypeZh=(value:unknown)=>{const raw=String(value??'').trim();return TYPE_ALIASES[raw.toLowerCase()]||raw.replace(/系$/,'');};
-const getMoveType=(move:CatalogEntry)=>{const m=move as CatalogEntry&Record<string,unknown>;return toTypeZh(m.type_zh_tw??m.type_name_zh_tw??m.type??m.type_slug??m.move_type??m.type_en??m.type_name??m.category);};
+type CatalogForm = {
+  source_slug: string;
+  species_name_zh_tw: string;
+  species_name_en: string;
+  form_name_zh_tw: string;
+  national_dex: number;
+  type_1: string;
+  type_2: string | null;
+  ability_slugs: string[];
+  sprite_url: string;
+  team_selectable: boolean;
+  regulation_status: string;
+};
+type RecruitRecord = {
+  id: string;
+  createdAt: string;
+  lineup: string[];
+  recruited: string | null;
+};
+const catalog = rawCatalog as unknown as { forms: CatalogForm[] };
+const STORAGE_KEY = 'champions-recruit-history-v1';
 
-type Row=Record<string,unknown>;
-const tabs:{id:Tab;label:string}[]=[
-  {id:'pokemon',label:'寶可夢'},{id:'moves',label:'招式'},{id:'abilities',label:'特性'},{id:'items',label:'道具'},{id:'natures',label:'性格'},{id:'combo',label:'特性／招式組合搜尋'},
-];
+function makeId() {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+function shuffle<T,>(items: T[]) {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+function readHistory(): RecruitRecord[] {
+  try {
+    const value = localStorage.getItem(STORAGE_KEY);
+    if (!value) return [];
+    const parsed = JSON.parse(value) as RecruitRecord[];
+    return Array.isArray(parsed) ? parsed.slice(0, 20) : [];
+  } catch {
+    return [];
+  }
+}
+const typeIcons: Record<string, string> = {
+  一般: '⚪', 火: '🔥', 水: '💧', 電: '⚡', 草: '🍃', 冰: '❄️',
+  格鬥: '🥊', 毒: '☠️', 地面: '🏜️', 飛行: '🪽', 超能力: '🔮', 蟲: '🐛',
+  岩石: '🪨', 幽靈: '👻', 龍: '🐉', 惡: '🌑', 鋼: '⚙️', 妖精: '✨',
+};
 
 export function Pokedex() {
-  const [tab,setTab]=useState<Tab>('pokemon');
-  const [rows,setRows]=useState<Row[]>([]);
-  const [forms,setForms]=useState<Row[]>([]);
-  const [query,setQuery]=useState('');
-  const [loading,setLoading]=useState(true);
-  const [error,setError]=useState('');
-  const [selectedAbilities,setSelectedAbilities]=useState<string[]>([]);
-  const [selectedMoves,setSelectedMoves]=useState<string[]>([]);
-  const [formQuery,setFormQuery]=useState('');
-  const [selectedTypes,setSelectedTypes]=useState<string[]>([]);
-  const [activeCriteria,setActiveCriteria]=useState<('type'|'ability'|'move')[]>(['ability','move']);
-  const [abilitySearch,setAbilitySearch]=useState('');
-  const [moveSearch,setMoveSearch]=useState('');
-  const [selectedMoveTypes,setSelectedMoveTypes]=useState<string[]>([]);
+  const roster = useMemo(
+    () => catalog.forms.filter((form) => form.team_selectable),
+    [],
+  );
+  const [history, setHistory] = useState<RecruitRecord[]>(readHistory);
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
-  async function load(nextTab:Tab=tab) {
-    if(nextTab==='combo'){setLoading(false);setError('');setRows([]);setForms([]);return;}
-    setLoading(true);setError('');
-    try{
-      const table=nextTab==='pokemon'?'pokemon':nextTab;
-      const {data,error}=await getDb().from(table).select('*').limit(2000);
-      if(error)throw new Error(explainDbError(error));
-      setRows(data||[]);
-      if(nextTab==='pokemon'){
-        const {data:formData,error:formError}=await getDb().from('pokemon_forms').select('*').limit(3000);
-        if(formError)throw new Error(explainDbError(formError));
-        setForms(formData||[]);
-      }else setForms([]);
-    }catch(e){setError(e instanceof Error?e.message:'資料載入失敗。');setRows([]);setForms([]);}
-    finally{setLoading(false);}
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(0, 20)));
+  }, [history]);
+
+  const currentRecord = history.find((record) => record.id === currentId) ?? null;
+  const currentLineup = currentRecord
+    ? currentRecord.lineup.map((slug) => roster.find((form) => form.source_slug === slug)).filter((form): form is CatalogForm => Boolean(form))
+    : [];
+
+  function drawLineup() {
+    if (roster.length < 10) return;
+    const lineup = shuffle(roster).slice(0, 10).map((form) => form.source_slug);
+    const record: RecruitRecord = {
+      id: makeId(),
+      createdAt: new Date().toISOString(),
+      lineup,
+      recruited: null,
+    };
+    setHistory((old) => [record, ...old].slice(0, 20));
+    setCurrentId(record.id);
   }
-  useEffect(()=>{load(tab);},[tab]);
 
-  const filtered=useMemo(()=>{
-    const q=query.trim().toLowerCase();
-    if(!q)return rows;
-    return rows.filter(row=>Object.values(row).some(value=>String(value??'').toLowerCase().includes(q)));
-  },[rows,query]);
+  function recruit(slug: string) {
+    if (!currentRecord || currentRecord.recruited) return;
+    setHistory((old) => old.map((record) =>
+      record.id === currentRecord.id ? { ...record, recruited: slug } : record,
+    ));
+  }
 
-  const comboResults=useMemo(()=>{
-    const q=formQuery.trim().toLowerCase();
-    return champions.forms.filter(form=>{
-      if(!form.team_selectable)return false;
-      const learnset=champions.learnsets[form.source_slug]||[];
-      if(activeCriteria.includes('type')&&selectedTypes.length&&!selectedTypes.some(type=>[form.type_1,form.type_2].filter(Boolean).map(toTypeZh).includes(type)))return false;
-      if(activeCriteria.includes('ability')&&selectedAbilities.length&&!selectedAbilities.some(slug=>form.ability_slugs.includes(slug)))return false;
-      if(activeCriteria.includes('move')&&selectedMoves.length&&!selectedMoves.every(slug=>learnset.includes(slug)))return false;
-      if(q&&!([form.form_name_zh_tw,form.species_name_zh_tw,form.species_name_en,form.source_slug,String(form.national_dex)].join(' ').toLowerCase().includes(q)))return false;
-      return true;
-    }).sort((a,b)=>a.national_dex-b.national_dex);
-  },[selectedTypes,selectedAbilities,selectedMoves,activeCriteria,formQuery]);
+  function clearHistory() {
+    if (!window.confirm('確定清除全部錄用紀錄？')) return;
+    setHistory([]);
+    setCurrentId(null);
+  }
 
-  const formsByPokemon=useMemo(()=>{
-    const map=new Map<string,Row[]>();
-    for(const form of forms){const key=String(form.pokemon_id);map.set(key,[...(map.get(key)||[]),form]);}
-    return map;
-  },[forms]);
+  function formatDate(value: string) {
+    return new Intl.DateTimeFormat('zh-TW', {
+      month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+    }).format(new Date(value));
+  }
 
-  return <div className="space-y-6">
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div><p className="text-xs font-semibold tracking-[0.2em] text-cyan-300">REFERENCE DATA</p><h1 className="mt-2 text-3xl font-black">寶可夢資料庫</h1><p className="mt-2 text-sm text-slate-400">集中查詢寶可夢、形態、招式、特性、道具與性格資料。</p></div>
-      <button onClick={()=>load()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm hover:border-cyan-300 disabled:opacity-50"><RefreshCw size={15}/> 更新資料</button>
+  return (
+    <div className="space-y-6">
+      <section className="relative overflow-hidden rounded-3xl border border-cyan-300/20 bg-gradient-to-br from-slate-950 via-slate-900 to-cyan-950 p-6 md:p-9">
+        <div className="pointer-events-none absolute -right-16 -top-20 h-72 w-72 rounded-full bg-cyan-400/10 blur-3xl" />
+        <div className="relative flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-xs font-bold tracking-[0.22em] text-cyan-300">ROSTER RANCH</p>
+            <h1 className="mt-2 text-3xl font-black md:text-4xl">寶可夢錄用模擬器</h1>
+            <p className="mt-3 text-sm text-slate-400">從可錄用名單中隨機介紹 10 隻，選擇 1 隻錄用。</p>
+          </div>
+          <button type="button" onClick={() => setHistoryOpen(true)} className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-slate-950/50 px-4 py-2.5 text-sm font-semibold hover:border-cyan-300">
+            <History size={17} /> 錄用紀錄 <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs">{history.length}/20</span>
+          </button>
+        </div>
+        <div className="relative mt-7 flex flex-wrap items-center gap-3">
+          <button type="button" onClick={drawLineup} disabled={roster.length < 10} className="inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-5 py-3 font-bold text-slate-950 transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-50">
+            <RefreshCw size={18} /> 介紹 10 隻寶可夢
+          </button>
+          <div className="flex items-center gap-2 text-xs text-slate-400"><Users size={15}/>{roster.length} 隻可錄用形態</div>
+          <div className="flex items-center gap-2 text-xs text-slate-400"><Clock3 size={15}/>每輪限錄用 1 隻</div>
+        </div>
+        {roster.length !== 306 && <p className="relative mt-3 text-xs text-amber-300">目前資料集辨識到 {roster.length} 個可錄用形態，與目標 306 隻不符；請先核對名單，避免使用不完整的抽取池。</p>}
+      </section>
+
+      {currentRecord ? (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div><h2 className="text-xl font-bold">本次介紹名單</h2><p className="mt-1 text-xs text-slate-500">{formatDate(currentRecord.createdAt)} · 10 選 1</p></div>
+            {currentRecord.recruited && <span className="rounded-full border border-emerald-300/30 bg-emerald-300/10 px-3 py-1 text-xs font-bold text-emerald-300">已完成錄用</span>}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {currentLineup.map((form) => {
+              const isRecruited = currentRecord.recruited === form.source_slug;
+              const locked = Boolean(currentRecord.recruited);
+              return (
+                <button key={form.source_slug} type="button" onClick={() => recruit(form.source_slug)} disabled={locked} className={`relative flex min-w-0 flex-col items-center rounded-2xl border p-3 text-center transition ${isRecruited ? 'border-emerald-300 bg-emerald-300/10 ring-1 ring-emerald-300/40' : 'border-white/10 bg-slate-900/90 hover:border-cyan-300 hover:bg-slate-800'} ${locked && !isRecruited ? 'opacity-55' : ''}`}>
+                  {isRecruited && <span className="absolute right-2 top-2 rounded-full bg-emerald-300 px-2 py-1 text-[10px] font-black text-slate-950">已錄用</span>}
+                  <img src={form.sprite_url} alt={form.form_name_zh_tw} loading="lazy" className="h-28 w-28 object-contain"/>
+                  <span className="mt-1 text-[10px] text-slate-500">No. {String(form.national_dex).padStart(4, '0')}</span>
+                  <span className="mt-1 line-clamp-2 min-h-10 text-sm font-bold">{form.form_name_zh_tw || form.species_name_zh_tw}</span>
+                  <span className="mt-2 flex flex-wrap justify-center gap-1">
+                    {[form.type_1, form.type_2].filter(Boolean).map((type) => <span key={type} className="rounded-md bg-slate-800 px-2 py-1 text-[10px] text-slate-300">{typeIcons[type] || ''} {type}</span>)}
+                  </span>
+                  <span className="mt-3 text-[11px] text-cyan-200">{isRecruited ? '本輪錄用' : locked ? '本輪未錄用' : '選擇錄用'}</span>
+                </button>
+              );
+            })}
+          </div>
+          {!currentRecord.recruited && <p className="text-center text-xs text-slate-500">選擇一隻寶可夢即可完成本輪錄用。</p>}
+        </section>
+      ) : (
+        <section className="rounded-2xl border border-dashed border-white/15 bg-slate-900/50 px-6 py-16 text-center">
+          <div className="text-5xl">🌿</div>
+          <h2 className="mt-4 text-lg font-bold">牧場目前沒有新名單</h2>
+          <p className="mt-2 text-sm text-slate-400">點選「介紹 10 隻寶可夢」開始本輪錄用。</p>
+        </section>
+      )}
+
+      {historyOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm" onClick={() => setHistoryOpen(false)}>
+          <section role="dialog" aria-modal="true" aria-label="錄用紀錄" className="max-h-[88vh] w-full max-w-4xl overflow-hidden rounded-2xl border border-white/15 bg-slate-950 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <header className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+              <div><h2 className="text-lg font-bold">錄用紀錄</h2><p className="mt-1 text-xs text-slate-500">最近 {history.length} / 20 次抽取</p></div>
+              <button type="button" onClick={() => setHistoryOpen(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white" aria-label="關閉"><X size={20}/></button>
+            </header>
+            <div className="max-h-[68vh] space-y-3 overflow-y-auto p-4">
+              {history.length === 0 ? <p className="py-12 text-center text-sm text-slate-500">目前沒有抽取紀錄。</p> : history.map((record, index) => {
+                const picked = roster.find((form) => form.source_slug === record.recruited);
+                const isCurrent = currentId === record.id;
+                return (
+                  <article key={record.id} className={`rounded-xl border p-3 ${isCurrent ? 'border-cyan-300/50 bg-cyan-300/5' : 'border-white/10 bg-slate-900/70'}`}>
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2"><span className="text-xs font-bold text-cyan-200">第 {history.length - index} 輪</span><span className="text-xs text-slate-500">{formatDate(record.createdAt)}</span></div>
+                      <div className="flex items-center gap-2">
+                        {picked ? <span className="text-xs font-bold text-emerald-300">錄用：{picked.form_name_zh_tw}</span> : <span className="text-xs text-slate-500">尚未錄用</span>}
+                        <button type="button" onClick={() => { setCurrentId(record.id); setHistoryOpen(false); }} className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-slate-300 hover:border-cyan-300">查看</button>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-5 gap-2 sm:grid-cols-10">
+                      {record.lineup.map((slug) => {
+                        const form = roster.find((item) => item.source_slug === slug);
+                        if (!form) return null;
+                        const chosen = record.recruited === slug;
+                        return <div key={slug} className={`relative flex flex-col items-center rounded-lg p-1 ${chosen ? 'bg-emerald-300/10 ring-1 ring-emerald-300/60' : 'bg-slate-950/70'}`}>
+                          <img src={form.sprite_url} alt="" loading="lazy" className="h-12 w-12 object-contain"/>
+                          <span className="w-full truncate text-center text-[9px] text-slate-400">{form.form_name_zh_tw}</span>
+                          {chosen && <span className="mt-0.5 text-[9px] font-bold text-emerald-300">錄用</span>}
+                        </div>;
+                      })}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+            <footer className="flex justify-between border-t border-white/10 px-5 py-3">
+              <button type="button" onClick={clearHistory} disabled={!history.length} className="rounded-lg border border-rose-400/30 px-3 py-2 text-xs text-rose-300 disabled:opacity-40">清除紀錄</button>
+              <button type="button" onClick={() => setHistoryOpen(false)} className="rounded-lg bg-cyan-300 px-4 py-2 text-xs font-bold text-slate-950">關閉</button>
+            </footer>
+          </section>
+        </div>
+      )}
     </div>
-    <div className="flex flex-wrap gap-2">{tabs.map(t=><button key={t.id} onClick={()=>{setTab(t.id);setQuery('');}} className={`rounded-lg px-4 py-2 text-sm ${tab===t.id?'bg-cyan-300 font-bold text-slate-950':'border border-white/10 bg-slate-900 text-slate-300 hover:border-white/25'}`}>{t.label}</button>)}</div>
-    {tab!=='combo'&&<div className="flex items-center gap-3 rounded-xl border border-white/10 bg-slate-900 px-4 py-3"><Search size={18} className="text-slate-500"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜尋中文名稱、英文名稱、屬性或資料欄位…" className="w-full bg-transparent text-sm outline-none placeholder:text-slate-600"/></div>}
-    {tab==='combo'&&<section className="space-y-3 rounded-2xl border border-cyan-300/20 bg-slate-950/80 p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5">{([{id:'type',label:'屬性'},{id:'ability',label:'特性'},{id:'move',label:'招式'}] as const).map(item=><button key={item.id} type="button" onClick={()=>setActiveCriteria(old=>old.includes(item.id)?(old.length>1?old.filter(x=>x!==item.id):old):old.length<3?[...old,item.id]:old)} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${activeCriteria.includes(item.id)?'border-cyan-300 bg-cyan-300 text-slate-950':'border-white/10 bg-slate-900 text-slate-300'}`}>{item.label}</button>)}</div>
-        <span className="text-xs text-cyan-200">符合 {comboResults.length} 隻</span>
-      </div>
-      <div className="grid gap-3 lg:grid-cols-3">
-        {activeCriteria.includes('type')&&<div><div className="mb-1.5 text-xs font-semibold text-slate-300">寶可夢屬性</div><div className="max-h-48 overflow-y-auto rounded-lg border border-white/10 bg-slate-900 p-2"><div className="flex flex-wrap gap-1.5">{TYPE_ORDER.filter(t=>champions.forms.some(f=>[f.type_1,f.type_2].filter(Boolean).map(toTypeZh).includes(t))).map(t=><button key={t} type="button" onClick={()=>setSelectedTypes(old=>old.includes(t)?old.filter(x=>x!==t):[...old,t])} className={`rounded-lg border px-2 py-1 text-xs ${selectedTypes.includes(t)?'border-cyan-300 bg-cyan-300 text-slate-950':'border-white/10 bg-slate-950 text-slate-300'}`}>{({一般:'⚪',火:'🔥',水:'💧',電:'⚡',草:'🍃',冰:'❄️',格鬥:'🥊',毒:'☠️',地面:'🏜️',飛行:'🪽',超能力:'🔮',蟲:'🐛',岩石:'🪨',幽靈:'👻',龍:'🐉',惡:'🌑',鋼:'⚙️',妖精:'✨'} as Record<string,string>)[t]} {t}</button>)}</div></div></div>}
-        {activeCriteria.includes('ability')&&<div><div className="mb-1.5 text-xs font-semibold text-slate-300">特性</div><input value={abilitySearch} onChange={e=>setAbilitySearch(e.target.value)} placeholder="搜尋特性…" className="mb-1.5 w-full rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-xs outline-none focus:border-cyan-300"/><div className="max-h-48 overflow-y-auto rounded-lg border border-white/10 bg-slate-900 p-2"><div className="flex flex-wrap gap-1.5">{champions.abilities.filter(a=>!abilitySearch.trim()||(a.name_zh_tw+' '+a.name_en+' '+a.slug).toLowerCase().includes(abilitySearch.trim().toLowerCase())).map(a=><button key={a.slug} type="button" onClick={()=>setSelectedAbilities(old=>old.includes(a.slug)?old.filter(x=>x!==a.slug):[...old,a.slug])} className={`rounded-lg border px-2 py-1 text-xs ${selectedAbilities.includes(a.slug)?'border-cyan-300 bg-cyan-300 text-slate-950':'border-white/10 bg-slate-950 text-slate-300'}`}>{a.name_zh_tw}</button>)}</div></div></div>}
-        {activeCriteria.includes('move')&&<div><div className="mb-1.5 text-xs font-semibold text-slate-300">招式屬性</div><div className="mb-1.5 flex flex-wrap gap-1">{(['一般','火','水','電','草','冰','格鬥','毒','地面','飛行','超能力','蟲','岩石','幽靈','龍','惡','鋼','妖精']).map(t=><button key={t} type="button" onClick={()=>setSelectedMoveTypes(old=>old.includes(t)?old.filter(x=>x!==t):[...old,t])} className={`rounded-md border px-1.5 py-1 text-[10px] ${selectedMoveTypes.includes(t)?'border-emerald-300 bg-emerald-300 text-slate-950':'border-white/10 bg-slate-900 text-slate-400'}`}>{t}</button>)}</div><input value={moveSearch} onChange={e=>setMoveSearch(e.target.value)} placeholder="搜尋招式…" className="mb-1.5 w-full rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-xs outline-none focus:border-emerald-300"/><div className="max-h-56 overflow-y-auto rounded-lg border border-white/10 bg-slate-900 p-2">{(['一般','火','水','電','草','冰','格鬥','毒','地面','飛行','超能力','蟲','岩石','幽靈','龍','惡','鋼','妖精'] as const).map(type=>{const moves=champions.moves.filter(m=>getMoveType(m)===type&&(!selectedMoveTypes.length||selectedMoveTypes.includes(type))&&(!moveSearch.trim()||(m.name_zh_tw+' '+m.name_en+' '+m.slug).toLowerCase().includes(moveSearch.trim().toLowerCase())));return moves.length?<div key={type} className="mb-2 last:mb-0"><div className="sticky top-0 mb-1 bg-slate-900 py-1 text-[10px] font-bold text-emerald-200">{type}</div><div className="flex flex-wrap gap-1">{moves.map(m=><button key={m.slug} type="button" onClick={()=>setSelectedMoves(old=>old.includes(m.slug)?old.filter(x=>x!==m.slug):[...old,m.slug])} className={`rounded-md border px-2 py-1 text-xs ${selectedMoves.includes(m.slug)?'border-emerald-300 bg-emerald-300 text-slate-950':'border-white/10 bg-slate-950 text-slate-300'}`}>{m.name_zh_tw}</button>)}</div></div>:null})}</div></div>}
-      </div>
-      <div className="flex flex-wrap items-center gap-2"><input value={formQuery} onChange={e=>setFormQuery(e.target.value)} placeholder="搜尋寶可夢…" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-xs"/><button type="button" onClick={()=>{setSelectedAbilities([]);setSelectedMoves([]);setSelectedTypes([]);setSelectedMoveTypes([]);setFormQuery('');setAbilitySearch('');setMoveSearch('');setActiveCriteria(['type','ability','move']);}} className="rounded-lg border border-white/15 px-3 py-2 text-xs">清除</button></div>
-    </section>}
-    {error&&<div role="alert" className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">{error}</div>}
-    {tab==='combo'?<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{comboResults.map(form=><article key={form.source_slug} className="flex gap-3 rounded-xl border border-white/10 bg-slate-900 p-3"><img src={form.sprite_url} alt="" loading="lazy" className="h-20 w-20 shrink-0 object-contain"/><div className="min-w-0"><p className="text-[10px] text-slate-500">No. {String(form.national_dex).padStart(4,'0')}</p><h3 className="font-bold">{form.form_name_zh_tw}</h3><p className="text-[10px] text-slate-400">{form.species_name_en}</p><div className="mt-1 flex flex-wrap gap-1">{[form.type_1,form.type_2].filter(Boolean).map(t=><span key={t} className="rounded bg-slate-800 px-2 py-0.5 text-[10px]">{t}</span>)}</div><p className="mt-2 text-[11px] leading-5 text-cyan-200">特性：{form.ability_slugs.map(s=>champions.abilities.find(a=>a.slug===s)?.name_zh_tw||s).join('、')}</p><p className="text-[11px] leading-5 text-emerald-200">符合招式：{selectedMoves.map(s=>champions.moves.find(m=>m.slug===s)?.name_zh_tw||s).join('、')||'未指定'}</p></div></article>)}</div>:null}
-    {tab!=='combo'&&(loading?<div className="rounded-xl border border-white/10 bg-slate-900 p-8 text-center text-slate-400">正在載入資料…</div>:
-      !filtered.length?<div className="rounded-2xl border border-dashed border-white/15 bg-slate-900/70 p-10 text-center"><Database className="mx-auto text-slate-600" size={30}/><h2 className="mt-3 font-bold">{rows.length===0?'資料表目前沒有資料':'找不到符合的資料'}</h2><p className="mx-auto mt-2 max-w-xl text-sm leading-7 text-slate-400">{rows.length===0?'資料庫結構已建立，但寶可夢參考資料尚未匯入。完成資料集匯入後，這裡會自動顯示名稱、形態、屬性與招式等內容。':'請修改搜尋條件。'}</p></div>:
-      tab==='pokemon'?<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{filtered.map(row=>{
-        const id=String(row.id);const rowForms=formsByPokemon.get(id)||[];
-        return <article key={id} className="rounded-xl border border-white/10 bg-slate-900 p-4">
-          <div className="flex items-start justify-between gap-3"><div><p className="text-xs text-slate-500">No. {String(row.national_dex??'—').padStart(4,'0')}</p><h2 className="mt-1 text-lg font-bold">{String(row.name_zh_tw||row.name_en||'未知寶可夢')}</h2><p className="text-xs text-slate-500">{String(row.name_en||'')}</p></div><span className="rounded-lg bg-slate-800 px-2 py-1 text-xs text-slate-400">{rowForms.length||1} 形態</span></div>
-          {rowForms.length>0&&<div className="mt-3 flex flex-wrap gap-1.5">{rowForms.slice(0,8).map(form=><span key={String(form.id)} className="rounded-md border border-white/10 px-2 py-1 text-xs text-slate-400">{String(form.form_name_zh_tw||form.form_key)} · {String(form.type_1||'')}{form.type_2?'/'+String(form.type_2):''}</span>)}</div>}
-          {row.base_stats !== null && row.base_stats !== undefined && <div className="mt-3 flex flex-wrap gap-1.5">{Object.entries(row.base_stats as Record<string,number>).map(([key,value])=><span key={key} className="rounded-md bg-slate-950 px-2 py-1 text-xs text-slate-400">{key.toUpperCase()} {value}</span>)}</div>}
-        </article>;
-      })}</div>:
-      <div className="overflow-hidden rounded-xl border border-white/10 bg-slate-900"><div className="grid grid-cols-[1fr_1fr_auto] gap-3 border-b border-white/10 px-4 py-3 text-xs font-semibold text-slate-500"><span>中文名稱</span><span>英文名稱</span><span>資訊</span></div>{filtered.map(row=><div key={String(row.id||row.name_en)} className="grid grid-cols-[1fr_1fr_auto] gap-3 border-b border-white/5 px-4 py-3 text-sm last:border-0"><span className="font-medium">{String(row.name_zh_tw||'—')}</span><span className="text-slate-400">{String(row.name_en||'—')}</span><span className="text-xs text-slate-500">{String(row.type||row.category||row.stat_up||'')}</span></div>)}</div>)}
-    {tab==='combo'?<p className="text-right text-xs text-slate-500">顯示 {comboResults.length} 隻符合條件的寶可夢</p>:<p className="text-right text-xs text-slate-500">顯示 {filtered.length} 筆資料</p>}
-  </div>;
+  );
 }
