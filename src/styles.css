@@ -97,3 +97,16 @@ table { border-collapse:separate; border-spacing:0; }
   .site-main { padding-left:1rem; padding-right:1rem; }
   .teams-editor { grid-template-columns:minmax(210px,250px) minmax(0,1fr)!important; }
 }
+
+
+/* Pokémon picker: keep the modal palette internally consistent with the dark site theme. */
+.teams-editor .pokemon-picker { background:#0b1730!important; color:#f4f7ff!important; border-color:rgba(103,220,255,.25)!important; }
+.teams-editor .pokemon-picker [class*="text-[#"] { color:#bac9e2!important; }
+.teams-editor .pokemon-picker [class~="text-white"] { color:#f5f8ff!important; }
+.teams-editor .pokemon-picker [class~="bg-white"] { background:#142442!important; color:#f4f7ff!important; }
+.teams-editor .pokemon-picker [class~="bg-[#fffaf2]"] { background:#1a2b49!important; }
+.teams-editor .pokemon-picker [class~="border-[#d8d0bd]"], .teams-editor .pokemon-picker [class~="border-[#ded7c8]"] { border-color:rgba(148,178,221,.24)!important; }
+.teams-editor .pokemon-picker [class~="border-b"] { border-color:rgba(148,178,221,.2)!important; }
+.teams-editor .pokemon-picker input { background:#071326!important; color:#f4f7ff!important; border-color:rgba(148,178,221,.3)!important; }
+.teams-editor .pokemon-picker input::placeholder { color:#8194b2!important; opacity:1; }
+.teams-editor .pokemon-picker button:hover { color:#fff; }
