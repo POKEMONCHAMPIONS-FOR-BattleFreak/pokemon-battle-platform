@@ -13,13 +13,13 @@ const statNames:Record<Stat,string>={hp:'HP',atk:'攻擊',def:'防禦',spa:'特�
 const unsupportedDamageMoves=new Set(['fissure','sheer-cold','guillotine','horn-drill']);
 const isDamageMove=(m:Entry)=>m.category!=='status'&&Number(m.power)>0&&!unsupportedDamageMoves.has(m.slug);
 const typeZh:Record<string,string>={normal:'一般',fire:'火',water:'水',electric:'電',grass:'草',ice:'冰',fighting:'格鬥',poison:'毒',ground:'地面',flying:'飛行',psychic:'超能力',bug:'蟲',rock:'岩石',ghost:'幽靈',dragon:'龍',dark:'惡',steel:'鋼',fairy:'妖精'};
-type Side={form:string;nature:string;sp:Record<Stat,number>;item:string;ability:string;boost:Record<Stat,number>;hp:number;status:string;moves:string[]};
-const emptySide=():Side=>({form:roster[0]?.source_slug||'',nature:'hardy',sp:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},item:'',ability:'',boost:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},hp:100,status:'normal',moves:['','','','']});
+type Side={form:string;mega:boolean;nature:string;sp:Record<Stat,number>;item:string;ability:string;boost:Record<Stat,number>;hp:number;status:string;moves:string[]};
+const emptySide=():Side=>({form:roster[0]?.source_slug||'',mega:false,nature:'hardy',sp:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},item:'',ability:'',boost:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},hp:100,status:'normal',moves:['','','','']});
 const natures=catalog.natures;
-const getForm=(slug:string)=>catalog.forms.find(x=>x.source_slug===slug)||roster[0];
+const getForm=(side:Side)=>{const base=catalog.forms.find(x=>x.source_slug===side.form)||roster[0];if(!base||!side.mega)return base;const mega=catalog.mega_stones.find(x=>x.species_name_en===base.species_name_en);return mega?catalog.forms.find(x=>x.source_slug===mega.mega_form_slug)||base:base;};
 const getNature=(slug:string)=>natures.find(x=>x.slug===slug);
 function statsFor(side:Side) {
- const f=getForm(side.form); const n=getNature(side.nature);
+ const f=getForm(side); const n=getNature(side.nature);
  const out={} as Record<Stat,number>;
  for(const k of statKeys){const base=f?.base_stats?.[k]||1;const raw=k==='hp'?base+side.sp.hp+75:base+side.sp[k]+20;const nature=n?.stat_up===k?1.1:n?.stat_down===k?0.9:1;out[k]=k==='hp'?raw:Math.floor(raw*nature);}
  return out;
@@ -44,7 +44,7 @@ const typeChart:Record<string,Record<string,number>>={
 };
 function effectiveness(moveType:string,def:Form){return [def.type_1,def.type_2].filter(Boolean).reduce((v,t)=>v*(typeChart[moveType]?.[t!]??1),1);}
 function calcSpeed(side:Side,weather:string,tailwind:boolean) {
- const f=getForm(side.form),base=statsFor(side).spe;
+ const f=getForm(side),base=statsFor(side).spe;
  let mult=1;
  if(side.item==='choice-scarf')mult*=1.5;
  if(side.status==='paralysis')mult*=.5;
@@ -58,7 +58,7 @@ function calcSpeed(side:Side,weather:string,tailwind:boolean) {
  return {value,base,mult,form:f};
 }
 function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,terrain:string,screen:string,helping:boolean,critical:boolean) {
- const atkForm=getForm(attacker.form),defForm=getForm(defender.form),a=statsFor(attacker),d=statsFor(defender);
+ const atkForm=getForm(attacker),defForm=getForm(defender),a=statsFor(attacker),d=statsFor(defender);
  const physical=move.category==='physical';const attackKey:Stat=physical?'atk':'spa';const defenseKey:Stat=physical?'def':'spd';
  const attack=Math.floor(a[attackKey]*stages(attacker.boost[attackKey]));const defense=Math.max(1,Math.floor(d[defenseKey]*stages(critical&&defender.boost[defenseKey]>0?0:defender.boost[defenseKey])));
  const power=Math.max(1,Number(move.power)||0);if(!move.power||move.category==='status')return {rolls:[],min:0,max:0,pctMin:0,pctMax:0,ko:'無直接傷害',effect:1};
@@ -86,7 +86,12 @@ function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,t
 function Select({value,onChange,children}:{value:string;onChange:(v:string)=>void;children:React.ReactNode}){return <select value={value} onChange={e=>onChange(e.target.value)} className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white">{children}</select>}
 function Field({label,children}:{label:string;children:React.ReactNode}){return <label className="grid gap-1 text-xs text-slate-300"><span>{label}</span>{children}</label>}
 function SidePanel({title,side,setSide,mode}:{title:string;side:Side;setSide:(s:Side)=>void;mode:'speed'|'damage'}) {
- const f=getForm(side.form);const actual=statsFor(side);
+ const f=getForm(side);const actual=statsFor(side);
+ const [pickerOpen,setPickerOpen]=useState(false);const [pokemonQuery,setPokemonQuery]=useState('');const [selectedTypes,setSelectedTypes]=useState<string[]>([]);
+ const typeLabels:Record<string,string>={normal:'一般',fire:'火',water:'水',electric:'電',grass:'草',ice:'冰',fighting:'格鬥',poison:'毒',ground:'地面',flying:'飛行',psychic:'超能力',bug:'蟲',rock:'岩石',ghost:'幽靈',dragon:'龍',dark:'惡',steel:'鋼',fairy:'妖精'};
+ const typeColors:Record<string,string>={normal:'#999780',fire:'#d85b42',water:'#4b91d2',electric:'#d9ae35',grass:'#58a66b',ice:'#70b8c5',fighting:'#b85d52',poison:'#9661a6',ground:'#b78a4a',flying:'#8a83c4',psychic:'#c35b8c',bug:'#8a9b43',rock:'#a18b50',ghost:'#705a9d',dragon:'#6b70bb',dark:'#665b55',steel:'#7b8a9b',fairy:'#c77fa9'};
+ const megaStone=catalog.mega_stones.find(x=>x.species_name_en===catalog.forms.find(y=>y.source_slug===side.form)?.species_name_en);
+ const pickerForms=roster.filter(x=>{const q=pokemonQuery.trim().toLowerCase();const words=[x.form_name_zh_tw,x.species_name_zh_tw,x.species_name_en,x.source_slug,String(x.national_dex)].join(' ').toLowerCase();const ts=[x.type_1,x.type_2].filter(Boolean) as string[];return (!q||words.includes(q))&&selectedTypes.every(t=>ts.includes(t));});
  const update=(patch:Partial<Side>)=>setSide({...side,...patch});
  const abilities=f?f.ability_slugs.map(s=>catalog.abilities.find(a=>a.slug===s)).filter(Boolean) as Entry[]:[];
  const damageRelevantItems=new Set([
@@ -103,12 +108,14 @@ function SidePanel({title,side,setSide,mode}:{title:string;side:Side;setSide:(s:
  const resistanceBerrySlugs=new Set(['occa-berry','passho-berry','wacan-berry','rindo-berry','yache-berry','chople-berry','kebia-berry','shuca-berry','coba-berry','payapa-berry','tanga-berry','charti-berry','kasib-berry','haban-berry','colbur-berry','babiri-berry','roseli-berry','chilan-berry']);
  const items=mode==='speed'?catalog.items.filter(i=>i.slug==='choice-scarf'):catalog.items.filter(i=>{
   const mega=catalog.mega_stones.find(x=>x.item_slug===i.slug);
-  if(mega)return mega.species_name_en===f?.species_name_en;
+  if(mega)return !side.mega&&mega.species_name_en===f?.species_name_en;
   return damageRelevantItems.has(i.slug)||resistanceBerrySlugs.has(i.slug);
  });
  return <section className="rounded-2xl border border-white/15 bg-slate-950/85 p-4 text-white">
   <div className="mb-3 flex items-center justify-between"><h2 className="font-bold">{title}</h2><span className="rounded-full bg-cyan-300/15 px-2 py-1 text-xs text-cyan-200">{f?.form_name_zh_tw}</span></div>
-  <Field label="寶可夢形態"><Select value={side.form} onChange={v=>{const next=getForm(v);const heldStone=catalog.mega_stones.find(x=>x.item_slug===side.item);update({form:v,ability:next.ability_slugs[0]||'',moves:['','','',''],item:heldStone&&heldStone.species_name_en!==next.species_name_en?'':side.item});}}>{roster.map(x=><option key={x.source_slug} value={x.source_slug}>{x.species_name_zh_tw} {x.form_name_zh_tw!==x.species_name_zh_tw?'· '+x.form_name_zh_tw:''}</option>)}</Select></Field>
+  <div className="text-xs text-slate-300"><span>寶可夢</span><button type="button" onClick={()=>{setPokemonQuery("");setSelectedTypes([]);setPickerOpen(true);}} className="mt-1 flex w-full items-center gap-3 rounded-xl border border-white/15 bg-slate-900 p-3 text-left hover:border-cyan-300">{f?.sprite_url&&<img src={f.sprite_url} alt="" className="h-14 w-14 object-contain"/>}<span className="min-w-0 flex-1"><strong className="block text-sm text-white">{f?.form_name_zh_tw||"選擇寶可夢"}</strong><span className="text-[10px] text-slate-400">{f?.species_name_en||"搜尋名稱或依屬性篩選"}</span><span className="mt-1 flex gap-1">{[f?.type_1,f?.type_2].filter(Boolean).map(t=><span key={t} className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style={{background:typeColors[t||""]||"#777"}}>{typeLabels[t||""]||t}</span>)}</span></span><span className="rounded-lg bg-cyan-300 px-3 py-2 text-xs font-bold text-slate-950">選擇</span></button></div>
+  {megaStone&&<label className="mt-2 flex items-center gap-2 rounded-lg border border-fuchsia-300/20 bg-fuchsia-300/5 p-2 text-xs text-fuchsia-100"><input type="checkbox" checked={side.mega} onChange={e=>{const nextMega=e.target.checked;const target=nextMega?catalog.forms.find(x=>x.source_slug===megaStone.mega_form_slug):catalog.forms.find(x=>x.source_slug===side.form);update({mega:nextMega,item:"",ability:target?.ability_slugs[0]||"",moves:side.moves});}}/>啟用 Mega 進化</label>}
+  {pickerOpen&&<div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#07101f]/85 p-3 backdrop-blur-sm" onMouseDown={e=>{if(e.target===e.currentTarget)setPickerOpen(false);}}><section className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-cyan-300/25 bg-[#0b1730] text-white shadow-2xl"><header className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div><p className="text-[10px] font-bold tracking-[.2em] text-cyan-300">POKÉMON SELECTOR</p><h3 className="text-lg font-black">選擇寶可夢</h3></div><button type="button" onClick={()=>setPickerOpen(false)} className="rounded-lg px-3 py-2 text-sm text-slate-300">關閉 ✕</button></header><div className="space-y-3 border-b border-white/10 p-4"><input autoFocus value={pokemonQuery} onChange={e=>setPokemonQuery(e.target.value)} placeholder="搜尋中文、英文名稱、圖鑑編號或形態…" className="w-full rounded-xl border border-white/15 bg-slate-950 px-4 py-3 text-sm text-white outline-none focus:border-cyan-300"/><div><div className="mb-2 flex items-center justify-between"><span className="text-xs font-bold text-slate-300">屬性篩選（可複選）</span><button type="button" onClick={()=>setSelectedTypes([])} className="text-xs text-cyan-200">清除篩選</button></div><div className="flex flex-wrap gap-1.5">{Object.entries(typeLabels).map(([key,label])=><button key={key} type="button" onClick={()=>setSelectedTypes(old=>old.includes(key)?old.filter(x=>x!==key):[...old,key])} className={"rounded-full border px-3 py-1.5 text-xs font-semibold "+(selectedTypes.includes(key)?"border-cyan-300 bg-cyan-300 text-slate-950":"border-white/15 bg-slate-900 text-slate-300")}>{label}</button>)}</div></div><p className="text-xs text-slate-400">符合條件：{pickerForms.length} 隻 · {selectedTypes.length?selectedTypes.map(t=>typeLabels[t]).join(" + "):"全部屬性"}</p></div><div className="min-h-0 flex-1 overflow-y-auto p-3"><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{pickerForms.map(x=><button key={x.source_slug} type="button" onClick={()=>{update({form:x.source_slug,mega:false,item:"",ability:x.ability_slugs[0]||"",moves:["","","",""]});setPickerOpen(false);}} className="flex min-w-0 items-center gap-3 rounded-xl border border-white/10 bg-slate-900 p-3 text-left hover:border-cyan-300"><img src={x.sprite_url} alt="" loading="lazy" className="h-16 w-16 shrink-0 object-contain"/><span className="min-w-0 flex-1"><span className="block text-[10px] text-slate-500">No. {String(x.national_dex).padStart(3,"0")}</span><strong className="block truncate text-sm">{x.form_name_zh_tw}</strong><span className="block truncate text-[10px] text-slate-400">{x.species_name_en}</span><span className="mt-1 flex gap-1">{[x.type_1,x.type_2].filter(Boolean).map(t=><span key={t} className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style={{background:typeColors[t||""]||"#777"}}>{typeLabels[t||""]||t}</span>)}</span></span></button>)}</div>{pickerForms.length===0&&<p className="p-8 text-center text-sm text-slate-400">沒有符合條件的寶可夢。</p>}</div></section></div>}
   {f?.sprite_url&&<img src={f.sprite_url} alt={f.species_name_zh_tw} className="mx-auto my-2 h-24 w-24 object-contain"/>}
   {mode==='damage'&&(  <div className="mt-3 rounded-xl border border-cyan-300/20 bg-slate-900/80 p-3"><div className="mb-2 flex items-center justify-between"><h3 className="text-sm font-bold text-cyan-200">招式配置</h3><span className="text-[10px] text-slate-400">最多 4 招</span></div><div className="grid gap-2 sm:grid-cols-2">{[0,1,2,3].map(i=><Field key={i} label={`招式 ${i+1}`}><Select value={side.moves[i]||""} onChange={v=>update({moves:side.moves.map((m,j)=>j===i?v:m)})}><option value="">不選擇</option>{catalog.moves.filter(m=>(catalog.learnsets[side.form]||[]).includes(m.slug)&&isDamageMove(m)).map(m=><option key={m.slug} value={m.slug}>{m.name_zh_tw} · {typeZh[m.type||""]||m.type} · {m.category==="physical"?"物理":m.category==="special"?"特殊":"變化"} · 威力 {m.power??"—"}</option>)}</Select></Field>)}</div></div>)}
   <div className="grid grid-cols-2 gap-2">
