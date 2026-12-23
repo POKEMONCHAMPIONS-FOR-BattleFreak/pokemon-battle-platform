@@ -129,10 +129,9 @@ export function BattleTools(){
  const [left,setLeft]=useState<Side>(emptySide),[right,setRight]=useState<Side>(()=>({...emptySide(),form:roster[1]?.source_slug||roster[0]?.source_slug||''}));
  const [weather,setWeather]=useState('none'),[terrain,setTerrain]=useState('none'),[tailwind,setTailwind]=useState(false),[trickRoom,setTrickRoom]=useState(false);
  const [screen,setScreen]=useState('none');const [helping,setHelping]=useState(false);const [critical,setCritical]=useState(false);const [query,setQuery]=useState('');
- const leftSpeed=calcSpeed(left,weather,tailwind),rightSpeed=calcSpeed(right,weather,tailwind);
+ const leftSpeed=calcSpeed(left,weather,tailwind);
  const speedRows=useMemo(()=>roster.map(f=>{const base=f.base_stats.spe||0;const natureSpeed=Math.floor((base+20)*1.1);const neutral=base+20;return {f,neutral,natureSpeed,scarf:Math.floor(natureSpeed*1.5),double: natureSpeed*2};}).sort((a,b)=>b.natureSpeed-a.natureSpeed),[]);
  const filtered=speedRows.filter(x=>!query||[x.f.species_name_zh_tw,x.f.species_name_en,x.f.form_name_zh_tw,String(x.neutral)].join(' ').toLowerCase().includes(query.toLowerCase()));
- const speedOrder=trickRoom?leftSpeed.value===rightSpeed.value?'同速':leftSpeed.value<rightSpeed.value?'我方先手':'對方先手':leftSpeed.value===rightSpeed.value?'同速':leftSpeed.value>rightSpeed.value?'我方先手':'對方先手';
  return <div className="space-y-5">
   <header><p className="text-xs font-bold tracking-[.2em] text-cyan-300">BATTLE ANALYSIS</p><h1 className="mt-2 text-3xl font-black">速度線與傷害計算</h1><p className="mt-2 text-sm text-slate-400">使用 M-D 圖鑑資料進行即時計算；不會寫入資料庫。</p></header>
   <div className="flex flex-wrap gap-2">{([{id:'speed',label:'速度線',icon:Gauge},{id:'damage',label:'傷害計算',icon:Swords}] as const).map(t=><button key={t.id} onClick={()=>setTab(t.id)} className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold ${tab===t.id?'bg-cyan-300 text-slate-950':'border border-white/15 bg-slate-900 text-slate-300'}`}><t.icon size={16}/>{t.label}</button>)}</div>
