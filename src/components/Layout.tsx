@@ -8,6 +8,7 @@ const navItems = [
   ['賽事', '/tournaments'],
   ['我的隊伍', '/teams'],
   ['資料庫', '/pokedex'],
+  ['速度／傷害', '/battle-tools'],
   ['統計', '/statistics'],
 ];
 
