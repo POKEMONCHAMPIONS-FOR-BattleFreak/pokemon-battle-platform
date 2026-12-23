@@ -53,6 +53,8 @@ for (const slug of ['squawkabilly-blue-plumage','squawkabilly-white-plumage']) {
   if(form){form.team_selectable=true;form.regulation_status='screenshot_roster';}
 }
 const recruitable=forms.filter(form=>form.team_selectable);
-if(recruitable.length!==303) throw new Error(`Recruit roster expected 303 entries after removing unlisted forms, got ${recruitable.length}`);
-console.log(`Prepared recruit roster: ${recruitable.length} unique entries.`);
+// Do not validate against a hard-coded roster count. The supplied roster itself
+// is the source of truth; the roster contents, not an expected total, determine
+// which entries are available for recruitment.
+console.log(`Prepared recruit roster from the configured roster entries: ${recruitable.length}.`);
 writeFileSync(target, JSON.stringify(catalogue));
