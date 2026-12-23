@@ -28,6 +28,8 @@ type RecruitRecord = {
 };
 const catalog = rawCatalog as unknown as { forms: CatalogForm[]; moves: CatalogEntry[]; abilities: CatalogEntry[]; learnsets: Record<string,string[]> };
 const STORAGE_KEY = 'champions-recruit-history-v1';
+const RECRUITED_KEY = 'champions-permanently-recruited-v1';
+function readRecruited(): string[] { try { const value=JSON.parse(localStorage.getItem(RECRUITED_KEY)||'[]'); return Array.isArray(value)?value.filter((x):x is string=>typeof x==='string'):[]; } catch { return []; } }
 
 function makeId() {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -64,6 +66,7 @@ export function Pokedex() {
     [],
   );
   const [history, setHistory] = useState<RecruitRecord[]>(readHistory);
+  const [permanentlyRecruited, setPermanentlyRecruited] = useState<string[]>(readRecruited);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(true);
@@ -79,6 +82,7 @@ export function Pokedex() {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(0, 20)));
   }, [history]);
+  useEffect(() => { localStorage.setItem(RECRUITED_KEY, JSON.stringify(permanentlyRecruited)); }, [permanentlyRecruited]);
 
   const currentRecord = history.find((record) => record.id === currentId) ?? null;
   const filteredRoster = useMemo(() => {
@@ -98,9 +102,11 @@ export function Pokedex() {
     ? currentRecord.lineup.map((slug) => roster.find((form) => form.source_slug === slug)).filter((form): form is CatalogForm => Boolean(form))
     : [];
 
+  const availableRoster = roster.filter(form => !permanentlyRecruited.includes(form.source_slug));
+
   function drawLineup() {
-    if (roster.length !== 306) return;
-    const lineup = shuffle(roster).slice(0, 10).map((form) => form.source_slug);
+    if (availableRoster.length === 0) return;
+    const lineup = shuffle(availableRoster).slice(0, Math.min(10, availableRoster.length)).map((form) => form.source_slug);
     const record: RecruitRecord = {
       id: makeId(),
       createdAt: new Date().toISOString(),
@@ -116,6 +122,7 @@ export function Pokedex() {
     setHistory((old) => old.map((record) =>
       record.id === currentRecord.id ? { ...record, recruited: slug } : record,
     ));
+    setPermanentlyRecruited(old => old.includes(slug) ? old : [...old, slug]);
   }
 
   function clearHistory() {
@@ -145,13 +152,12 @@ export function Pokedex() {
           </button>
         </div>
         <div className="relative mt-7 flex flex-wrap items-center gap-3">
-          <button type="button" onClick={drawLineup} disabled={roster.length !== 306} className="inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-5 py-3 font-bold text-slate-950 transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-50">
-            <RefreshCw size={18} /> {roster.length === 306 ? '介紹 10 隻寶可夢' : '名單核對中，暫停抽選'}
+          <button type="button" onClick={drawLineup} disabled={availableRoster.length === 0} className="inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-5 py-3 font-bold text-slate-950 transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-50">
+            <RefreshCw size={18} /> {availableRoster.length > 0 ? `介紹 ${Math.min(10, availableRoster.length)} 隻寶可夢` : '所有寶可夢均已錄用'}
           </button>
-          <div className="flex items-center gap-2 text-xs text-slate-400"><Users size={15}/>{roster.length} 隻可錄用形態</div>
+          <div className="flex items-center gap-2 text-xs text-slate-400"><Users size={15}/>{availableRoster.length} 隻尚未錄用 · 已錄用 {permanentlyRecruited.length} 隻</div>
           <div className="flex items-center gap-2 text-xs text-slate-400"><Clock3 size={15}/>每輪限錄用 1 隻</div>
         </div>
-        {roster.length !== 306 && <p className="relative mt-3 text-xs text-amber-300">目前資料集只有 {roster.length} 個可錄用項目，官方名單為 306 個。名單完成核對前已鎖定抽選，避免使用不完整名單。</p>}
       </section>
 
 
