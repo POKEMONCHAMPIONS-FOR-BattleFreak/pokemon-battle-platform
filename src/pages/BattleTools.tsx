@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Activity, Calculator, Gauge, Search, Swords } from 'lucide-react';
+import { Gauge, Search, Swords } from 'lucide-react';
 import rawCatalog from '../data/champions-md-catalog.json';
 
 type Form = {source_slug:string;species_name_en:string;species_name_zh_tw:string;form_name_zh_tw:string;national_dex:number;type_1:string;type_2:string|null;base_stats:Record<string,number>;ability_slugs:string[];sprite_url:string;team_selectable:boolean;regulation_status:string};
@@ -10,7 +10,6 @@ const roster=catalog.forms.filter(x=>x.team_selectable);
 const statKeys=['hp','atk','def','spa','spd','spe'] as const;
 type Stat=typeof statKeys[number];
 const statNames:Record<Stat,string>={hp:'HP',atk:'攻擊',def:'防禦',spa:'特攻',spd:'特防',spe:'速度'};
-const types=['normal','fire','water','electric','grass','ice','fighting','poison','ground','flying','psychic','bug','rock','ghost','dragon','dark','steel','fairy'];
 const typeZh:Record<string,string>={normal:'一般',fire:'火',water:'水',electric:'電',grass:'草',ice:'冰',fighting:'格鬥',poison:'毒',ground:'地面',flying:'飛行',psychic:'超能力',bug:'蟲',rock:'岩石',ghost:'幽靈',dragon:'龍',dark:'惡',steel:'鋼',fairy:'妖精'};
 type Side={form:string;nature:string;sp:Record<Stat,number>;item:string;ability:string;boost:Record<Stat,number>;hp:number;status:string};
 const emptySide=():Side=>({form:roster[0]?.source_slug||'',nature:'hardy',sp:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},item:'',ability:'',boost:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},hp:100,status:'normal'});
@@ -42,7 +41,7 @@ const typeChart:Record<string,Record<string,number>>={
  fairy:{fire:.5,fighting:2,poison:.5,dragon:2,dark:2,steel:.5}
 };
 function effectiveness(moveType:string,def:Form){return [def.type_1,def.type_2].filter(Boolean).reduce((v,t)=>v*(typeChart[moveType]?.[t!]??1),1);}
-function calcSpeed(side:Side,weather:string,tailwind:boolean,trickRoom:boolean) {
+function calcSpeed(side:Side,weather:string,tailwind:boolean) {
  const f=getForm(side.form),base=statsFor(side).spe;
  let mult=1;
  if(side.item==='choice-scarf')mult*=1.5;
@@ -75,7 +74,7 @@ function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,t
  if(screen!=='none'&&!critical)modifier*=screen==='reflect'&&physical?.5:screen==='light'&&!physical?.5:screen==='aurora'?.5:1;
  if(helping)modifier*=1.5;
  if(critical)modifier*=1.5;
- const stab=[atkForm.type_1,atkForm.type_2].includes(move.type)?1.5:1;
+ const stab=[atkForm.type_1,atkForm.type_2].includes(move.type||'')?1.5:1;
  const effect=effectiveness(move.type||'normal',defForm);
  const rolls=Array.from({length:16},(_,i)=>Math.floor(Math.floor(base*stab*effect*modifier)*(.85+i*.01)));
  const hp=statsFor(defender).hp,low=Math.min(...rolls),high=Math.max(...rolls);
@@ -84,7 +83,7 @@ function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,t
 }
 function Select({value,onChange,children}:{value:string;onChange:(v:string)=>void;children:React.ReactNode}){return <select value={value} onChange={e=>onChange(e.target.value)} className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white">{children}</select>}
 function Field({label,children}:{label:string;children:React.ReactNode}){return <label className="grid gap-1 text-xs text-slate-300"><span>{label}</span>{children}</label>}
-function SidePanel({title,side,setSide,opponent}:{title:string;side:Side;setSide:(s:Side)=>void;opponent?:boolean}) {
+function SidePanel({title,side,setSide}:{title:string;side:Side;setSide:(s:Side)=>void}) {
  const f=getForm(side.form);const actual=statsFor(side);
  const update=(patch:Partial<Side>)=>setSide({...side,...patch});
  const abilities=f?f.ability_slugs.map(s=>catalog.abilities.find(a=>a.slug===s)).filter(Boolean) as Entry[]:[];
@@ -111,8 +110,8 @@ export function BattleTools(){
  const [left,setLeft]=useState<Side>(emptySide),[right,setRight]=useState<Side>(()=>({...emptySide(),form:roster[1]?.source_slug||roster[0]?.source_slug||''}));
  const [weather,setWeather]=useState('none'),[terrain,setTerrain]=useState('none'),[tailwind,setTailwind]=useState(false),[trickRoom,setTrickRoom]=useState(false);
  const [move,setMove]=useState('');const [screen,setScreen]=useState('none');const [helping,setHelping]=useState(false);const [critical,setCritical]=useState(false);const [query,setQuery]=useState('');
- const leftSpeed=calcSpeed(left,weather,tailwind,trickRoom),rightSpeed=calcSpeed(right,weather,tailwind,trickRoom);
- const speedRows=useMemo(()=>roster.map(f=>{const base=f.base_stats.spe||0;const naturesFast=natures.find(n=>n.stat_up==='spe');const natureSpeed=Math.floor((base+20)*1.1);const neutral=base+20;return {f,neutral,natureSpeed,scarf:Math.floor(natureSpeed*1.5),double: natureSpeed*2};}).sort((a,b)=>b.natureSpeed-a.natureSpeed),[]);
+ const leftSpeed=calcSpeed(left,weather,tailwind),rightSpeed=calcSpeed(right,weather,tailwind);
+ const speedRows=useMemo(()=>roster.map(f=>{const base=f.base_stats.spe||0;const natureSpeed=Math.floor((base+20)*1.1);const neutral=base+20;return {f,neutral,natureSpeed,scarf:Math.floor(natureSpeed*1.5),double: natureSpeed*2};}).sort((a,b)=>b.natureSpeed-a.natureSpeed),[]);
  const selectedMove=catalog.moves.find(m=>m.slug===move);
  const result=selectedMove?calculateDamage(left,right,selectedMove,weather,terrain,screen,helping,critical):null;
  const filtered=speedRows.filter(x=>!query||[x.f.species_name_zh_tw,x.f.species_name_en,x.f.form_name_zh_tw,String(x.neutral)].join(' ').toLowerCase().includes(query.toLowerCase()));
