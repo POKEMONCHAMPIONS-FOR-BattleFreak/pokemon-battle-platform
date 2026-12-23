@@ -116,7 +116,12 @@ export function Teams() {
   setSets(prev=>prev.map((p,i)=>i===activeSlot?{...p,[key]:value}:p));
  }
  function updateStat(key:StatPointKey,value:number) {
-  setSets(prev=>prev.map((p,i)=>i===activeSlot?{...p,statPoints:{...p.statPoints,[key]:Math.max(0,Math.min(32,Math.floor(value||0)))}}:p));
+  setSets(prev=>prev.map((p,i)=>{
+   if(i!==activeSlot)return p;
+   const otherTotal=Object.entries(p.statPoints).filter(([k])=>k!==key).reduce((sum,[,n])=>sum+n,0);
+   const next=Math.min(32,Math.max(0,Math.floor(value||0)),Math.max(0,66-otherTotal));
+   return {...p,statPoints:{...p.statPoints,[key]:next}};
+  }));
  }
  function chooseForm(slug:string) {
   const f=catalog.forms.find(x=>x.source_slug===slug);
