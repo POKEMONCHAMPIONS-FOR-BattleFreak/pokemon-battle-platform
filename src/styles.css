@@ -41,3 +41,11 @@ button, a { transition: color 150ms ease, background-color 150ms ease, border-co
 .champions-range::-webkit-slider-thumb { -webkit-appearance:none; width:18px; height:18px; border-radius:50%; background:#31c7ed; border:3px solid #eaf8ff; box-shadow:0 0 0 1px #168ab8; }
 .champions-range::-moz-range-thumb { width:13px; height:13px; border-radius:50%; background:#31c7ed; border:3px solid #eaf8ff; box-shadow:0 0 0 1px #168ab8; }
 .champions-range:focus-visible { outline:2px solid #31c7ed; outline-offset:4px; }
+
+/* High-contrast type-colored move lettering with a dark keyline. */
+.move-outline {
+  color:var(--move-color,#fff);
+  -webkit-text-stroke:1.35px #020611;
+  paint-order:stroke fill;
+  text-shadow:0 1px 0 #020611,1px 0 0 #020611,-1px 0 0 #020611,0 -1px 0 #020611,0 2px 3px rgba(0,0,0,.75);
+}
