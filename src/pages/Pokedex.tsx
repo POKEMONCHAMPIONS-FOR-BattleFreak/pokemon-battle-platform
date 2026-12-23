@@ -60,7 +60,7 @@ const typeIcons: Record<string, string> = {
   岩石: '🪨', 幽靈: '👻', 龍: '🐉', 惡: '🌑', 鋼: '⚙️', 妖精: '✨',
 };
 
-export function Pokedex() {
+export function Pokedex({ mode = 'database' }: { mode?: 'database' | 'recruit' }) {
   const roster = useMemo(
     () => catalog.forms.filter((form) => form.team_selectable),
     [],
@@ -149,7 +149,7 @@ export function Pokedex() {
 
   return (
     <div className="space-y-6">
-      <section className="relative overflow-hidden rounded-3xl border border-cyan-300/20 bg-gradient-to-br from-slate-950 via-slate-900 to-cyan-950 p-6 md:p-9">
+      {mode === 'recruit' && <section className="relative overflow-hidden rounded-3xl border border-cyan-300/20 bg-gradient-to-br from-slate-950 via-slate-900 to-cyan-950 p-6 md:p-9">
         <div className="pointer-events-none absolute -right-16 -top-20 h-72 w-72 rounded-full bg-cyan-400/10 blur-3xl" />
         <div className="relative flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -168,10 +168,10 @@ export function Pokedex() {
           <div className="flex items-center gap-2 text-xs text-slate-400"><Users size={15}/>{availableRoster.length} 隻尚未錄用 · 已錄用 {permanentlyRecruited.length} 隻</div>
           <div className="flex items-center gap-2 text-xs text-slate-400"><Clock3 size={15}/>每輪限錄用 1 隻</div>
         </div>
-      </section>
+      </section>}
 
 
-      <section className="overflow-hidden rounded-2xl border border-white/10 bg-slate-950/70">
+      {mode === 'database' && <section className="overflow-hidden rounded-2xl border border-white/10 bg-slate-950/70">
         <button type="button" onClick={() => setFiltersOpen(v=>!v)} className="flex w-full items-center justify-between px-4 py-3 text-left">
           <span className="flex items-center gap-2 font-bold"><SlidersHorizontal size={17} className="text-cyan-300"/> 寶可夢條件篩選</span>
           <span className="text-xs text-slate-400">{filteredRoster.length} / {roster.length} 隻符合 · {filtersOpen?'收合':'展開'}</span>
@@ -188,9 +188,9 @@ export function Pokedex() {
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{filteredRoster.slice(0,12).map(form=><div key={form.source_slug} className="flex items-center gap-2 rounded-lg border border-white/10 bg-slate-900/80 p-2"><img src={form.sprite_url} alt="" className="h-12 w-12 object-contain"/><div className="min-w-0"><p className="truncate text-xs font-semibold">{form.form_name_zh_tw}</p><p className="text-[10px] text-slate-500">{[form.type_1,form.type_2].filter(Boolean).map(t=>String(t)).join(' / ')}</p></div></div>)}</div>
           {filteredRoster.length>12 && <p className="text-right text-[10px] text-slate-500">顯示前 12 隻；共 {filteredRoster.length} 隻符合</p>}
         </div>}
-      </section>
+      </section>}
 
-      {currentRecord ? (
+      {mode === 'recruit' && (currentRecord ? (
         <section className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div><h2 className="text-xl font-bold">本次介紹名單</h2><p className="mt-1 text-xs text-slate-500">{formatDate(currentRecord.createdAt)} · 10 選 1</p></div>
@@ -223,8 +223,9 @@ export function Pokedex() {
           <p className="mt-2 text-sm text-slate-400">點選「介紹 10 隻寶可夢」開始本輪錄用。</p>
         </section>
       )}
+      )}
 
-      {historyOpen && (
+      {mode === 'recruit' && historyOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm" onClick={() => setHistoryOpen(false)}>
           <section role="dialog" aria-modal="true" aria-label="錄用紀錄" className="max-h-[88vh] w-full max-w-4xl overflow-hidden rounded-2xl border border-white/15 bg-slate-950 shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <header className="flex items-center justify-between border-b border-white/10 px-5 py-4">
