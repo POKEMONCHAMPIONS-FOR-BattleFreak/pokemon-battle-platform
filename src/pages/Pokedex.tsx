@@ -34,6 +34,7 @@ export function Pokedex() {
   const [selectedMoveTypes,setSelectedMoveTypes]=useState<string[]>([]);
 
   async function load(nextTab:Tab=tab) {
+    if(nextTab==='combo'){setLoading(false);setError('');setRows([]);setForms([]);return;}
     setLoading(true);setError('');
     try{
       const table=nextTab==='pokemon'?'pokemon':nextTab;
@@ -96,7 +97,7 @@ export function Pokedex() {
     </section>}
     {error&&<div role="alert" className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">{error}</div>}
     {tab==='combo'?<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{comboResults.map(form=><article key={form.source_slug} className="flex gap-3 rounded-xl border border-white/10 bg-slate-900 p-3"><img src={form.sprite_url} alt="" loading="lazy" className="h-20 w-20 shrink-0 object-contain"/><div className="min-w-0"><p className="text-[10px] text-slate-500">No. {String(form.national_dex).padStart(4,'0')}</p><h3 className="font-bold">{form.form_name_zh_tw}</h3><p className="text-[10px] text-slate-400">{form.species_name_en}</p><div className="mt-1 flex flex-wrap gap-1">{[form.type_1,form.type_2].filter(Boolean).map(t=><span key={t} className="rounded bg-slate-800 px-2 py-0.5 text-[10px]">{t}</span>)}</div><p className="mt-2 text-[11px] leading-5 text-cyan-200">特性：{form.ability_slugs.map(s=>champions.abilities.find(a=>a.slug===s)?.name_zh_tw||s).join('、')}</p><p className="text-[11px] leading-5 text-emerald-200">符合招式：{selectedMoves.map(s=>champions.moves.find(m=>m.slug===s)?.name_zh_tw||s).join('、')||'未指定'}</p></div></article>)}</div>:null}
-    {loading?<div className="rounded-xl border border-white/10 bg-slate-900 p-8 text-center text-slate-400">正在載入資料…</div>:
+    {tab!=='combo'&&(loading?<div className="rounded-xl border border-white/10 bg-slate-900 p-8 text-center text-slate-400">正在載入資料…</div>:
       !filtered.length?<div className="rounded-2xl border border-dashed border-white/15 bg-slate-900/70 p-10 text-center"><Database className="mx-auto text-slate-600" size={30}/><h2 className="mt-3 font-bold">{rows.length===0?'資料表目前沒有資料':'找不到符合的資料'}</h2><p className="mx-auto mt-2 max-w-xl text-sm leading-7 text-slate-400">{rows.length===0?'資料庫結構已建立，但寶可夢參考資料尚未匯入。完成資料集匯入後，這裡會自動顯示名稱、形態、屬性與招式等內容。':'請修改搜尋條件。'}</p></div>:
       tab==='pokemon'?<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{filtered.map(row=>{
         const id=String(row.id);const rowForms=formsByPokemon.get(id)||[];
@@ -106,7 +107,7 @@ export function Pokedex() {
           {row.base_stats !== null && row.base_stats !== undefined && <div className="mt-3 flex flex-wrap gap-1.5">{Object.entries(row.base_stats as Record<string,number>).map(([key,value])=><span key={key} className="rounded-md bg-slate-950 px-2 py-1 text-xs text-slate-400">{key.toUpperCase()} {value}</span>)}</div>}
         </article>;
       })}</div>:
-      <div className="overflow-hidden rounded-xl border border-white/10 bg-slate-900"><div className="grid grid-cols-[1fr_1fr_auto] gap-3 border-b border-white/10 px-4 py-3 text-xs font-semibold text-slate-500"><span>中文名稱</span><span>英文名稱</span><span>資訊</span></div>{filtered.map(row=><div key={String(row.id||row.name_en)} className="grid grid-cols-[1fr_1fr_auto] gap-3 border-b border-white/5 px-4 py-3 text-sm last:border-0"><span className="font-medium">{String(row.name_zh_tw||'—')}</span><span className="text-slate-400">{String(row.name_en||'—')}</span><span className="text-xs text-slate-500">{String(row.type||row.category||row.stat_up||'')}</span></div>)}</div>}
+      <div className="overflow-hidden rounded-xl border border-white/10 bg-slate-900"><div className="grid grid-cols-[1fr_1fr_auto] gap-3 border-b border-white/10 px-4 py-3 text-xs font-semibold text-slate-500"><span>中文名稱</span><span>英文名稱</span><span>資訊</span></div>{filtered.map(row=><div key={String(row.id||row.name_en)} className="grid grid-cols-[1fr_1fr_auto] gap-3 border-b border-white/5 px-4 py-3 text-sm last:border-0"><span className="font-medium">{String(row.name_zh_tw||'—')}</span><span className="text-slate-400">{String(row.name_en||'—')}</span><span className="text-xs text-slate-500">{String(row.type||row.category||row.stat_up||'')}</span></div>)}</div>)}
     {tab==='combo'?<p className="text-right text-xs text-slate-500">顯示 {comboResults.length} 隻符合條件的寶可夢</p>:<p className="text-right text-xs text-slate-500">顯示 {filtered.length} 筆資料</p>}
   </div>;
 }
