@@ -144,7 +144,7 @@ export function Pokedex() {
                   <span className="mt-1 text-[10px] text-slate-500">No. {String(form.national_dex).padStart(4, '0')}</span>
                   <span className="mt-1 line-clamp-2 min-h-10 text-sm font-bold">{form.form_name_zh_tw || form.species_name_zh_tw}</span>
                   <span className="mt-2 flex flex-wrap justify-center gap-1">
-                    {[form.type_1, form.type_2].filter(Boolean).map((type) => <span key={type} className="rounded-md bg-slate-800 px-2 py-1 text-[10px] text-slate-300">{typeIcons[type] || ''} {type}</span>)}
+                    {[form.type_1, form.type_2].filter(Boolean).map((type) => <span key={type} className="rounded-md bg-slate-800 px-2 py-1 text-[10px] text-slate-300">{typeIcons[String(type)] || ''} {type}</span>)}
                   </span>
                   <span className="mt-3 text-[11px] text-cyan-200">{isRecruited ? '本輪錄用' : locked ? '本輪未錄用' : '選擇錄用'}</span>
                 </button>
