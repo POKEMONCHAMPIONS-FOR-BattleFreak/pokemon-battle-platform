@@ -89,7 +89,10 @@ export function Teams() {
  const pointTotal=Object.values(active.statPoints).reduce((a,b)=>a+b,0);
  const filteredForms=rosterForms.filter(f=>{const q=pokemonQuery.trim().toLowerCase();const text=[f.form_name_zh_tw,f.species_name_zh_tw,f.species_name_en,f.source_slug,String(f.national_dex)].join(' ').toLowerCase();const ts=[f.type_1,f.type_2].filter(Boolean) as string[];return (!q||text.includes(q))&&selectedTypes.every(t=>ts.includes(t));});
  const activeForm=catalog.forms.find(f=>f.source_slug===active.form&&f.species_name_en===active.species);
- const abilitySlugs=active.species==='greninja'?['battle-bond']:(activeForm?.ability_slugs||[]);
+ const activeMegaStone=catalog.mega_stones.find(x=>x.item_slug===active.item&&x.species_name_en===active.species);
+ const battleForm=activeMegaStone?(catalog.forms.find(f=>f.source_slug===activeMegaStone.mega_form_slug)||activeForm):activeForm;
+ const isMegaActive=Boolean(activeMegaStone&&battleForm?.source_slug===activeMegaStone.mega_form_slug);
+ const abilitySlugs=battleForm?(battleForm.species_name_en==='greninja'?['battle-bond']:battleForm.ability_slugs):[];
  const moveSlugs=active.form?(catalog.learnsets[active.form]||[]):[];
  const compatibleMegaStones=catalog.mega_stones.filter(x=>x.species_name_en===active.species);
  const duplicateItems=useMemo(()=>{
@@ -143,6 +146,9 @@ export function Teams() {
    };
   }));
  }
+ function updateItem(value:string) {
+  setSets(prev=>prev.map((p,i)=>{if(i!==activeSlot)return p;const mega=catalog.mega_stones.find(x=>x.item_slug===value&&x.species_name_en===p.species);const target=mega?catalog.forms.find(f=>f.source_slug===mega.mega_form_slug):catalog.forms.find(f=>f.source_slug===p.form);const legalAbilities=target?.ability_slugs||[];return {...p,item:value,ability:legalAbilities.includes(p.ability)?p.ability:(legalAbilities[0]||'')};}));
+ }
  function updateMove(index:number,value:string) {
   setSets(prev=>prev.map((p,i)=>i===activeSlot?{...p,moves:p.moves.map((m,j)=>j===index?value:m)}:p));
  }
@@ -186,7 +192,7 @@ export function Teams() {
  const moveEntries=moveSlugs.map(s=>catalog.moves.find(x=>x.slug===s)).filter((x):x is CatalogEntry=>Boolean(x));
  const filteredMoves=moveEntries.filter(x=>(!moveQuery.trim()||[x.name_zh_tw,x.name_en,x.slug].join(' ').toLowerCase().includes(moveQuery.trim().toLowerCase()))&&(!selectedMoveTypes.length||selectedMoveTypes.includes(x.type||'')));
  const activeNature=catalog.natures.find(x=>x.slug===active.nature) as (CatalogEntry & {stat_up?:string;stat_down?:string})|undefined;
- const actualStat=(key:StatPointKey)=>{if(!activeForm)return '—';const base=activeForm.base_stats[key]||0,points=active.statPoints[key]||0;if(key==='hp')return base+points+75;const multiplier=activeNature?.stat_up===key?1.1:activeNature?.stat_down===key?0.9:1;return Math.floor((base+points+20)*multiplier);};
+ const actualStat=(key:StatPointKey)=>{if(!battleForm)return '—';const base=battleForm.base_stats[key]||0,points=active.statPoints[key]||0;if(key==='hp')return base+points+75;const multiplier=activeNature?.stat_up===key?1.1:activeNature?.stat_down===key?0.9:1;return Math.floor((base+points+20)*multiplier);};
  const itemIsBerry=(x:CatalogEntry)=>/berry|樹果|果實/i.test([x.slug,x.name_en,x.name_zh_tw,x.category||''].join(' '));
  const filteredItems=catalog.items.filter(x=>{
   const mega=megaStoneSlugs.has(x.slug), berry=itemIsBerry(x);
@@ -226,9 +232,9 @@ export function Teams() {
    </div>
 
    <div className="mt-5 grid grid-cols-3 gap-2 sm:grid-cols-6">
-    {sets.map((p,i)=>{const form=catalog.forms.find(f=>f.source_slug===p.form);return <button key={i} onClick={()=>setActiveSlot(i)} className={'flex min-w-0 items-center gap-2 rounded-xl border px-2 py-2 text-left '+(activeSlot===i?'border-[#a83e3c] bg-[#f3e8df]':'border-[#d8d0bd] bg-white hover:border-[#a83e3c]')}>
-     {form?<img src={form.sprite_url} alt="" className="h-12 w-12 shrink-0 object-contain"/>:<span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[#f1eee5] text-xl text-[#b7b1a5]">＋</span>}
-     <span className="min-w-0 flex-1"><span className="block text-[10px] text-[#928b7e]">位置 {i+1}</span><strong className="block truncate text-xs text-[#292d34]">{form?.form_name_zh_tw||'空欄'}</strong>{form&&<span className="mt-1 flex flex-wrap gap-1">{[form.type_1,form.type_2].filter(Boolean).map(t=><span key={t} className="rounded-full px-1.5 py-0.5 text-[9px] text-white" style={{background:typeColors[t||'']||'#777'}}>{typeLabel(t||'')}</span>)}</span>}</span>
+    {sets.map((p,i)=>{const form=catalog.forms.find(f=>f.source_slug===p.form);const mega=catalog.mega_stones.find(m=>m.item_slug===p.item&&m.species_name_en===p.species);const displayForm=mega?(catalog.forms.find(f=>f.source_slug===mega.mega_form_slug)||form):form;return <button key={i} onClick={()=>setActiveSlot(i)} className={'flex min-w-0 items-center gap-2 rounded-xl border px-2 py-2 text-left '+(activeSlot===i?'border-[#a83e3c] bg-[#f3e8df]':'border-[#d8d0bd] bg-white hover:border-[#a83e3c]')}>
+     {form?<img src={(displayForm||form).sprite_url} alt="" className="h-12 w-12 shrink-0 object-contain"/>:<span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[#f1eee5] text-xl text-[#b7b1a5]">＋</span>}
+     <span className="min-w-0 flex-1"><span className="block text-[10px] text-[#928b7e]">位置 {i+1}</span><strong className="block truncate text-xs text-[#292d34]">{displayForm?.form_name_zh_tw||'空欄'}</strong>{form&&<span className="mt-1 flex flex-wrap gap-1">{[(displayForm||form).type_1,(displayForm||form).type_2].filter(Boolean).map(t=><span key={t} className="rounded-full px-1.5 py-0.5 text-[9px] text-white" style={{background:typeColors[t||'']||'#777'}}>{typeLabel(t||'')}</span>)}</span>}</span>
     </button>})}
    </div>
 
@@ -238,7 +244,7 @@ export function Teams() {
       <div className="sm:col-span-2">
        <span className="text-sm font-semibold text-[#5e5a52]">寶可夢選擇 · M-D 合法名單</span>
        <button type="button" onClick={()=>{setPokemonQuery('');setSelectedTypes([]);setShowPokemonPicker(true);}} className="mt-1.5 flex w-full items-center gap-3 rounded-xl border border-[#d8d0bd] bg-white p-3 text-left hover:border-[#a83e3c]">
-        {activeForm?<><img src={activeForm.sprite_url} alt="" className="h-16 w-16 object-contain"/><span className="min-w-0 flex-1"><strong className="block text-base text-[#292d34]">{activeForm.form_name_zh_tw}</strong><span className="text-xs text-[#817b70]">No. {String(activeForm.national_dex).padStart(3,'0')} · {activeForm.species_name_en}</span><span className="mt-1 flex gap-1">{[activeForm.type_1,activeForm.type_2].filter(Boolean).map(t=><span key={t} className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-white" style={{background:typeColors[t||'']||'#777'}}>{typeLabel(t||'')}</span>)}</span></span></>:<span className="flex-1 text-sm text-[#817b70]">搜尋寶可夢、依屬性篩選，或直接選擇形態…</span>}
+        {activeForm?<><img src={(battleForm||activeForm).sprite_url} alt="" className="h-16 w-16 object-contain"/><span className="min-w-0 flex-1"><strong className="block text-base text-[#292d34]">{(battleForm||activeForm).form_name_zh_tw}</strong><span className="text-xs text-[#817b70]">No. {String(activeForm.national_dex).padStart(3,'0')} · {activeForm.species_name_en}{isMegaActive?' · Mega':''}</span><span className="mt-1 flex gap-1">{[(battleForm||activeForm).type_1,(battleForm||activeForm).type_2].filter(Boolean).map(t=><span key={t} className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-white" style={{background:typeColors[t||'']||'#777'}}>{typeLabel(t||'')}</span>)}</span></span></>:<span className="flex-1 text-sm text-[#817b70]">搜尋寶可夢、依屬性篩選，或直接選擇形態…</span>}
         <span className="rounded-lg bg-[#a83e3c] px-3 py-2 text-xs font-bold text-white">選擇</span>
        </button>
       </div>
@@ -251,7 +257,7 @@ export function Teams() {
        </button>
        {active.item&&<span className="mt-1 block text-xs text-[#817b70]">{catalog.items.find(x=>x.slug===active.item)?.description}</span>}
       </div>
-      <label className="text-sm text-slate-400">特性
+      <label className="text-sm text-slate-400">特性{isMegaActive&&<span className="ml-2 rounded-md bg-amber-400/15 px-2 py-0.5 text-xs text-amber-200">Mega 特性</span>}
        <select value={active.ability} onChange={e=>updateSlot('ability',e.target.value)} disabled={!activeForm} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white disabled:opacity-50"><option value="">選擇特性</option>{abilityEntries.map(x=><option key={x.slug} value={x.slug}>{x.name_zh_tw} · {x.name_en}</option>)}</select>
        {active.ability&&<span className="mt-1 block text-xs text-[#817b70]">{catalog.abilities.find(x=>x.slug===active.ability)?.description}</span>}
       </label>
@@ -267,7 +273,7 @@ export function Teams() {
       <div className="mt-4 space-y-3">
        <div className="grid grid-cols-[42px_34px_minmax(0,1fr)_44px_48px] items-center gap-2 px-1 text-[10px] font-semibold text-slate-500"><span>能力</span><span>種族</span><span>訓練點數</span><span className="text-center">SP</span><span className="text-right">實數</span></div>
        {stats.map(s=><div key={s.key} className="grid grid-cols-[42px_34px_minmax(0,1fr)_44px_48px] items-center gap-2">
-        <span className="text-xs font-bold text-slate-300">{s.label}</span><strong className="text-xs tabular-nums text-amber-200">{activeForm?.base_stats[s.key]??'—'}</strong>
+        <span className="text-xs font-bold text-slate-300">{s.label}</span><strong className="text-xs tabular-nums text-amber-200">{battleForm?.base_stats[s.key]??'—'}</strong>
         <input aria-label={s.label+' 訓練點數'} type="range" min="0" max="32" step="1" value={active.statPoints[s.key]} onChange={e=>updateStat(s.key,Number(e.target.value))} className="champions-range" style={{'--range-fill':(active.statPoints[s.key]/32*100)+'%'} as React.CSSProperties}/>
         <input type="number" min="0" max="32" aria-label={s.label+' SP'} value={active.statPoints[s.key]} onChange={e=>updateStat(s.key,Number(e.target.value))} className="w-full rounded-lg border border-white/15 bg-slate-900 px-1 py-1.5 text-center text-sm text-white"/>
         <strong className="text-right text-sm tabular-nums text-cyan-200">{actualStat(s.key)}</strong>
@@ -317,8 +323,8 @@ export function Teams() {
      <p className="text-xs text-slate-400">符合條件：{filteredItems.length} 件。超級石固定優先排列；只顯示目前寶可夢可使用的超級石。</p>
     </div>
     <div className="min-h-0 flex-1 overflow-y-auto p-3"><div className="grid gap-2 lg:grid-cols-2">
-     <button onClick={()=>{updateSlot('item','');setShowItemPicker(false);}} className="flex items-center gap-3 rounded-xl border border-dashed border-white/20 bg-slate-900 p-3 text-left hover:border-cyan-300"><span className="flex h-12 w-12 items-center justify-center text-xl">－</span><span className="text-sm font-bold">不攜帶道具</span></button>
-     {filteredItems.map(x=><button key={x.slug} onClick={()=>{updateSlot('item',x.slug);setShowItemPicker(false);}} className={'grid min-w-0 grid-cols-[44px_minmax(100px,.85fr)_minmax(0,1.15fr)] items-center gap-2 rounded-xl border bg-slate-900 p-3 text-left hover:border-cyan-300 '+(active.item===x.slug?'border-cyan-300':'border-white/10')}>
+     <button onClick={()=>{updateItem('');setShowItemPicker(false);}} className="flex items-center gap-3 rounded-xl border border-dashed border-white/20 bg-slate-900 p-3 text-left hover:border-cyan-300"><span className="flex h-12 w-12 items-center justify-center text-xl">－</span><span className="text-sm font-bold">不攜帶道具</span></button>
+     {filteredItems.map(x=><button key={x.slug} onClick={()=>{updateItem(x.slug);setShowItemPicker(false);}} className={'grid min-w-0 grid-cols-[44px_minmax(100px,.85fr)_minmax(0,1.15fr)] items-center gap-2 rounded-xl border bg-slate-900 p-3 text-left hover:border-cyan-300 '+(active.item===x.slug?'border-cyan-300':'border-white/10')}>
       <img src={`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${x.slug}.png`} alt="" loading="lazy" className="h-11 w-11 shrink-0 object-contain" onError={e=>{e.currentTarget.style.visibility='hidden';}}/>
       <span className="min-w-0"><strong className="block truncate text-sm text-white">{x.name_zh_tw}</strong><span className="block truncate text-[10px] text-slate-400">{x.name_en}</span><span className="mt-1 inline-block rounded-md bg-slate-800 px-2 py-0.5 text-[9px] text-cyan-200">{megaStoneSlugs.has(x.slug)?'超級石':itemIsBerry(x)?'樹果':'攜帶道具'}</span></span>
       <span className="min-w-0 border-l border-white/10 pl-2 text-[10px] leading-4 text-slate-300">{x.description||'目前道具資料未提供效果說明。'}</span>
