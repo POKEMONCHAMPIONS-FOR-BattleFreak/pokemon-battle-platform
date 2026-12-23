@@ -118,7 +118,7 @@ function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,t
  if(ability==='transistor'&&moveType==='electric')modifier*=1.3;
  if(ability==='dragon-maw'&&moveType==='dragon')modifier*=1.5;
  if(ability==='rocky-payload'&&moveType==='rock')modifier*=1.5;
- if(ability==='aerilate'&&moveType==='normal'||ability==='pixilate'&&moveType==='normal'||ability==='refrigerate'&&moveType==='normal'||ability==='galvanize'&&moveType==='normal'||ability==='normalize'&&moveType!=='normal')modifier*=1.2;
+ if((['aerilate','pixilate','refrigerate','galvanize'].includes(ability)&&move.type==='normal')||(ability==='normalize'&&move.type!=='normal'))modifier*=1.2;
  const item=attacker.item;
  if(physical&&item==='choice-band')modifier*=1.5;
  if(!physical&&item==='choice-specs')modifier*=1.5;
