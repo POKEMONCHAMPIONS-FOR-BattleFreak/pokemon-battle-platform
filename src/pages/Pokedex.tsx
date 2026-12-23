@@ -102,7 +102,11 @@ export function Pokedex() {
     ? currentRecord.lineup.map((slug) => roster.find((form) => form.source_slug === slug)).filter((form): form is CatalogForm => Boolean(form))
     : [];
 
-  const availableRoster = roster.filter(form => !permanentlyRecruited.includes(form.source_slug));
+  const ONE_TIME_DEX = new Set([377,378,379,380,381,474,485,486,615,638,639,640,894,895]);
+  const isOneTimeRecruit = (form: CatalogForm) =>
+    ONE_TIME_DEX.has(form.national_dex) ||
+    (form.national_dex === 658 && /牽絆變身|battle-bond|ash-greninja/i.test(form.source_slug + ' ' + form.form_name_zh_tw));
+  const availableRoster = roster.filter(form => !isOneTimeRecruit(form) || !permanentlyRecruited.includes(form.source_slug));
 
   function drawLineup() {
     if (availableRoster.length === 0) return;
@@ -122,12 +126,14 @@ export function Pokedex() {
     setHistory((old) => old.map((record) =>
       record.id === currentRecord.id ? { ...record, recruited: slug } : record,
     ));
-    setPermanentlyRecruited(old => old.includes(slug) ? old : [...old, slug]);
+    const selected = roster.find(form => form.source_slug === slug);
+    if (selected && isOneTimeRecruit(selected)) setPermanentlyRecruited(old => old.includes(slug) ? old : [...old, slug]);
   }
 
   function clearHistory() {
     if (!window.confirm('確定清除全部錄用紀錄？')) return;
     setHistory([]);
+    setPermanentlyRecruited([]);
     setCurrentId(null);
   }
 
