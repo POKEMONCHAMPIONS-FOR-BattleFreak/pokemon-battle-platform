@@ -248,7 +248,7 @@ export function Teams() {
         <span className="rounded-lg bg-[#a83e3c] px-3 py-2 text-xs font-bold text-white">選擇</span>
        </button>
       </div>
-      <label className="text-sm text-slate-400">暱稱<input value={active.nickname} onChange={e=>updateSlot('nickname',e.target.value)} maxLength={24} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label>
+      
       <label className="text-sm text-slate-400">等級<input value="50（固定）" readOnly className="mt-1.5 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-slate-500"/></label>
       <div className="text-sm text-slate-400">持有道具
        <button type="button" onClick={()=>{setItemQuery('');setItemCategory('all');setShowItemPicker(true);}} className="mt-1.5 flex min-h-[58px] w-full items-center gap-3 rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-left hover:border-cyan-300">
