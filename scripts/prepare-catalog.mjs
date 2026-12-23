@@ -9,16 +9,8 @@ const target = resolve(root, 'src/data/champions-md-catalog.json');
 mkdirSync(dirname(target), { recursive: true });
 writeFileSync(target, gunzipSync(readFileSync(source)));
 const catalogue = JSON.parse(readFileSync(target, 'utf8'));
-const byStatus = catalogue.forms.reduce((out, form) => {
-  const status = form.regulation_status || 'missing';
-  out[status] = (out[status] || 0) + 1;
-  return out;
-}, {});
-const special = catalogue.forms.filter((form) => /rotom|flabebe|floette|florges|alcremie|sinistea|polteageist|pumpkaboo|gourgeist|squawkabilly|tauros|tatsugiri|sinistcha|milcery|vivillon|furfrou|deerling|sawsbuck|minior|oricorio/i.test(form.source_slug + ' ' + form.species_name_en));
-console.log('CATALOG_AUDIT ' + JSON.stringify({
-  totalForms: catalogue.forms.length,
-  selectable: catalogue.forms.filter((form) => form.team_selectable).length,
-  byStatus,
-  special: special.map((form) => [form.source_slug, form.form_name_zh_tw, form.team_selectable, form.regulation_status])
-}));
+console.log('CATALOG_FORMS_BEGIN');
+for (const form of catalogue.forms.filter((form) => /rotom|flabebe|floette|florges|alcremie|sinistea|polteageist|pumpkaboo|gourgeist|squawkabilly|tauros|tatsugiri|sinistcha|milcery|vivillon|furfrou|deerling|sawsbuck|minior|oricorio/i.test(form.source_slug + ' ' + form.species_name_en))) {
+  console.log('FORM ' + JSON.stringify({slug:form.source_slug,name:form.form_name_zh_tw,species:form.species_name_en,selectable:form.team_selectable,status:form.regulation_status,sprite:form.sprite_url}));
+}
 console.log('Prepared Pokémon Champions M-D catalogue.');
