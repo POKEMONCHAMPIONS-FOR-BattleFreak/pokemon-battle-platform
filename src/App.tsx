@@ -6,6 +6,7 @@ import { Pokedex } from './pages/Pokedex';
 import { Tournaments } from './pages/Tournaments';
 import { Statistics } from './pages/Statistics';
 import { Profile } from './pages/Profile';
+import { BattleTools } from './pages/BattleTools';
 
 export default function App() {
   return (
@@ -15,6 +16,7 @@ export default function App() {
         <Route path="/tournaments" element={<Tournaments />} />
         <Route path="/teams" element={<Teams />} />
         <Route path="/pokedex" element={<Pokedex />} />
+        <Route path="/battle-tools" element={<BattleTools />} />
         <Route path="/statistics" element={<Statistics />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="*" element={<Navigate to="/" replace />} />
