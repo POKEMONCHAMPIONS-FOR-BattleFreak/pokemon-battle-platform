@@ -52,6 +52,18 @@ for (const slug of ['squawkabilly-blue-plumage','squawkabilly-white-plumage']) {
   const form=find(slug);
   if(form){form.team_selectable=true;form.regulation_status='screenshot_roster';}
 }
+// Eternal Flower Floette is not obtainable from the official M-D featured pool.
+for (const form of forms) {
+  const isEternalFlowerFloette =
+    form.national_dex === 670 &&
+    /eternal|永恆之花|永恒之花/i.test(
+      [form.source_slug, form.form_name_zh_tw, form.species_name_zh_tw, form.species_name_en].join(' ')
+    );
+  if (isEternalFlowerFloette) {
+    form.team_selectable = false;
+    form.regulation_status = 'not_in_md_featured_pool';
+  }
+}
 const recruitable=forms.filter(form=>form.team_selectable);
 // Do not validate against a hard-coded roster count. The supplied roster itself
 // is the source of truth; the roster contents, not an expected total, determine
