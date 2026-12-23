@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Swords } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { AuthDialog } from './AuthDialog';
 import { useAuth } from './AuthProvider';
