@@ -29,6 +29,7 @@ export function Tournaments() {
   const [overridePairs,setOverridePairs]=useState<OverrideRow[]>([]);
   const [overrideReason,setOverrideReason]=useState('');
   const [createOpen,setCreateOpen]=useState(false);
+  const [editOpen,setEditOpen]=useState(false);
   const [name,setName]=useState('');
   const [description,setDescription]=useState('');
   const [rulesetId,setRulesetId]=useState('');
@@ -91,7 +92,7 @@ export function Tournaments() {
     if(userIds.length){
       const {data:people,error:profileError}=await getDb().from('profiles').select('id,username,display_name').in('id',userIds);
       if(profileError)throw new Error(explainDbError(profileError));
-      setProfiles(Object.fromEntries((people||[]).map((x:Record<string,unknown>)=>[String(x.id),String(x.username||x.display_name||'選手')])));
+      setProfiles(Object.fromEntries((people||[]).map((x:Record<string,unknown>)=>[String(x.id),String(x.display_name||x.username||'選手')])));
     }else setProfiles({});
   }
 
@@ -119,6 +120,56 @@ export function Tournaments() {
     }catch(e){setError(e instanceof Error?e.message:'建立賽事失敗。');}
     finally{setBusy(false);}
   }
+  function beginEditTournament() {
+    if(!bundle||!isOrganizer)return;
+    const t=bundle.tournament;
+    setName(t.name);
+    setDescription(t.description||'');
+    setRulesetId(t.ruleset_id);
+    setFormat(t.format);
+    setStartsAt(t.starts_at?new Date(t.starts_at).toISOString().slice(0,16):'');
+    setRegistrationClosesAt(t.registration_closes_at?new Date(t.registration_closes_at).toISOString().slice(0,16):'');
+    setCapacity(t.capacity===null?'':String(t.capacity));
+    setSwissRounds(String(t.swiss_rounds??5));
+    setPlayoffCut(String(t.playoff_cut??8));
+    setBestOf(String(t.best_of??3));
+    setEditOpen(true);
+  }
+
+  async function handleUpdateTournament() {
+    if(!bundle||!user||!isOrganizer)return;
+    if(!name.trim()){setError('請輸入賽事名稱。');return;}
+    setBusy(true);setError('');setNotice('');
+    try{
+      const {error:updateError}=await getDb().from('tournaments').update({
+        name:name.trim(),description:description.trim()||null,ruleset_id:rulesetId,
+        format,starts_at:startsAt?new Date(startsAt).toISOString():null,
+        registration_closes_at:registrationClosesAt?new Date(registrationClosesAt).toISOString():null,
+        capacity:capacity?Number(capacity):null,
+        swiss_rounds:format==='single_elimination'?null:Number(swissRounds),
+        playoff_cut:format==='swiss_then_single_elimination'?Number(playoffCut):null,
+        best_of:Number(bestOf),updated_at:new Date().toISOString(),
+      }).eq('id',bundle.tournament.id).eq('organizer_id',user.id);
+      if(updateError)throw new Error(explainDbError(updateError));
+      await refreshDetail(bundle.tournament.id);await refreshList();
+      setEditOpen(false);setNotice('賽事設定已更新。');
+    }catch(e){setError(e instanceof Error?e.message:'更新賽事失敗。');}
+    finally{setBusy(false);}
+  }
+
+  async function handleDeleteTournament() {
+    if(!bundle||!user||!isOrganizer)return;
+    if(!window.confirm('確定刪除此賽事？此操作無法復原，相關輪次、配對與報名資料也可能一併刪除。'))return;
+    setBusy(true);setError('');setNotice('');
+    try{
+      const {error:deleteError}=await getDb().from('tournaments').delete().eq('id',bundle.tournament.id).eq('organizer_id',user.id);
+      if(deleteError)throw new Error(explainDbError(deleteError));
+      setSelected(null);setBundle(null);setEditOpen(false);
+      await refreshList();setNotice('賽事已刪除。');
+    }catch(e){setError(e instanceof Error?e.message:'刪除賽事失敗。');}
+    finally{setBusy(false);}
+  }
+
   async function handleRegister() {
     if(!user||!selected||!teamVersionId)return;
     setBusy(true);setError('');setNotice('');
@@ -223,8 +274,11 @@ export function Tournaments() {
       <button onClick={()=>{setSelected(null);setBundle(null);setNotice('');}} className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white"><ChevronLeft size={17}/> 返回賽事列表</button>
       <section className="rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900 to-cyan-950/50 p-6">
         <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-semibold tracking-[0.2em] text-cyan-300">{formatName[tournament.format]}</p><h1 className="mt-2 text-3xl font-black">{tournament.name}</h1><p className="mt-2 max-w-2xl text-sm leading-7 text-slate-400">{tournament.description||'尚未新增賽事說明。'}</p></div><span className="rounded-lg border border-cyan-300/20 bg-cyan-300/10 px-3 py-2 text-sm text-cyan-200">{statusName[tournament.status]||tournament.status}</span></div>
+        <div className="mt-4 rounded-xl border border-white/10 bg-slate-950/40 px-3 py-2 text-xs text-slate-400">主辦方 ID：<span className="select-all font-mono text-cyan-200">{tournament.organizer_id}</span></div>
+        {isOrganizer&&<div className="mt-3 flex flex-wrap gap-2"><button onClick={beginEditTournament} className="rounded-lg border border-cyan-300/30 px-3 py-2 text-sm text-cyan-200 hover:bg-cyan-300/10">修改賽事設定</button><button onClick={handleDeleteTournament} disabled={busy} className="rounded-lg border border-rose-300/30 px-3 py-2 text-sm text-rose-200 hover:bg-rose-300/10 disabled:opacity-50">刪除賽事</button></div>}
         <div className="mt-5 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-slate-950/50 p-3"><Users size={17} className="text-cyan-300"/><div className="mt-2 text-2xl font-bold">{bundle.entries.length}</div><div className="text-xs text-slate-500">報名選手</div></div><div className="rounded-xl bg-slate-950/50 p-3"><Swords size={17} className="text-cyan-300"/><div className="mt-2 text-2xl font-bold">{currentRoundCount}</div><div className="text-xs text-slate-500">已建立輪次</div></div><div className="rounded-xl bg-slate-950/50 p-3"><Trophy size={17} className="text-cyan-300"/><div className="mt-2 text-2xl font-bold">{bundle.standings[0]?.rank??'—'}</div><div className="text-xs text-slate-500">目前第一名排名</div></div></div>
       </section>
+      {editOpen&&isOrganizer&&<section className="rounded-2xl border border-cyan-300/20 bg-slate-900 p-5"><h2 className="font-bold">修改賽事設定</h2><div className="mt-3 grid gap-3 md:grid-cols-2"><label className="text-sm text-slate-400">賽事名稱<input value={name} onChange={e=>setName(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label><label className="text-sm text-slate-400">規則集<select value={rulesetId} onChange={e=>setRulesetId(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"><option value="">選擇規則集</option>{rulesets.map(r=><option key={String(r.id)} value={String(r.id)}>{String(r.name)}</option>)}</select></label><label className="text-sm text-slate-400">賽制<select value={format} onChange={e=>setFormat(e.target.value as TournamentRecord['format'])} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"><option value="swiss">瑞士輪</option><option value="single_elimination">單淘汰</option><option value="swiss_then_single_elimination">瑞士輪＋淘汰賽</option></select></label><label className="text-sm text-slate-400">賽事開始<input type="datetime-local" value={startsAt} onChange={e=>setStartsAt(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label><label className="text-sm text-slate-400">報名截止<input type="datetime-local" value={registrationClosesAt} onChange={e=>setRegistrationClosesAt(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label><label className="text-sm text-slate-400">報名人數上限<input type="number" min={2} value={capacity} onChange={e=>setCapacity(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label>{format!=='single_elimination'&&<label className="text-sm text-slate-400">瑞士輪輪數<input type="number" min={1} max={20} value={swissRounds} onChange={e=>setSwissRounds(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label>}{format==='swiss_then_single_elimination'&&<label className="text-sm text-slate-400">晉級淘汰賽人數<select value={playoffCut} onChange={e=>setPlayoffCut(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"><option value="4">4</option><option value="8">8</option><option value="16">16</option><option value="32">32</option><option value="64">64</option></select></label>}<label className="text-sm text-slate-400">對戰制<select value={bestOf} onChange={e=>setBestOf(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"><option value="1">BO1</option><option value="3">BO3</option><option value="5">BO5</option></select></label><label className="text-sm text-slate-400 md:col-span-2">賽事說明<textarea rows={3} value={description} onChange={e=>setDescription(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label></div><div className="mt-4 flex justify-end gap-2"><button onClick={()=>setEditOpen(false)} className="rounded-lg border border-white/15 px-4 py-2 text-sm">取消</button><button onClick={handleUpdateTournament} disabled={busy} className="rounded-lg bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950 disabled:opacity-50">{busy?'儲存中…':'儲存變更'}</button></div></section>}
       {error&&<p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-200">{error}</p>}
       {notice&&<p role="status" className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm text-emerald-200">{notice}</p>}
 
