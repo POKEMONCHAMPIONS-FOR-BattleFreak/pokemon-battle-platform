@@ -11,22 +11,33 @@
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; min-height: 100vh; }
 button, a { transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease; }
-/* Champions team builder: navy page frame, warm-white work surfaces, restrained red actions. */
-.teams-editor [class~="bg-slate-900"],.teams-editor [class~="bg-slate-950"],.teams-editor [class~="bg-slate-950/70"]{background:#f7f4eb!important;color:#292d34!important}
-.teams-editor [class~="bg-cyan-300"]{background:#a83e3c!important;color:#fff!important}
-.teams-editor [class~="bg-cyan-300/10"]{background:#f3e8df!important}
-.teams-editor [class~="text-white"]{color:#292d34!important}
-.teams-editor [class~="text-slate-300"],.teams-editor [class~="text-slate-400"]{color:#665f54!important}
-.teams-editor [class~="text-slate-500"]{color:#817b70!important}
-.teams-editor [class~="text-cyan-300"],.teams-editor [class~="text-cyan-200"]{color:#a83e3c!important}
-.teams-editor [class~="border-white/10"],.teams-editor [class~="border-white/15"]{border-color:#d8d0bd!important}
-.teams-editor [class~="border-cyan-300"]{border-color:#a83e3c!important}
-.champions-range{width:100%;height:8px;border-radius:999px;appearance:none;-webkit-appearance:none;background:linear-gradient(to right,#a83e3c 0%,#a83e3c var(--range-fill),#ded8cb var(--range-fill),#ded8cb 100%);outline:none;cursor:ew-resize}
-.champions-range::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#a83e3c;border:3px solid #fff;box-shadow:0 0 0 1px #a83e3c}
-.champions-range::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:#a83e3c;border:3px solid #fff;box-shadow:0 0 0 1px #a83e3c}
-.champions-range:focus-visible{outline:2px solid #a83e3c;outline-offset:4px}
 
-
-/* Keep foreground text white on action buttons and colored type badges. */
-.teams-editor [class~="bg-cyan-300"]{color:#fff!important}
-.teams-editor span[style*="background"]{color:#fff!important}
+/* Pokémon Champions-inspired dark interface and vivid type palette. */
+.site-shell { isolation:isolate; }
+.site-wallpaper { position:fixed; inset:0; z-index:-2; background-size:cover; background-position:center; opacity:.34; filter:saturate(1.28) contrast(1.04); transition:background-image 1.2s ease-in-out; }
+.site-wallpaper-tint { position:fixed; inset:0; z-index:-1; background:linear-gradient(115deg,rgba(4,10,24,.94) 0%,rgba(7,16,36,.83) 48%,rgba(13,20,45,.77) 100%),radial-gradient(circle at 15% 15%,rgba(27,155,221,.18),transparent 32%),radial-gradient(circle at 85% 78%,rgba(229,67,100,.16),transparent 34%); pointer-events:none; }
+.site-header { background:rgba(5,11,26,.82); backdrop-filter:blur(18px); }
+.teams-editor { color:#e7edf8; }
+.teams-editor aside,.teams-editor section { color:#e7edf8; }
+.teams-editor [class~="bg-slate-900"],.teams-editor [class~="bg-slate-950"],.teams-editor [class~="bg-slate-950/70"] { background:rgba(10,20,42,.92)!important; color:#e7edf8!important; }
+.teams-editor [class~="bg-white"] { background:#142442!important; }
+.teams-editor [class~="text-white"] { color:#f5f8ff!important; }
+.teams-editor [class~="text-slate-300"],.teams-editor [class~="text-slate-400"] { color:#bac9e2!important; }
+.teams-editor [class~="text-slate-500"] { color:#8ea2c1!important; }
+.teams-editor [class~="text-cyan-300"],.teams-editor [class~="text-cyan-200"] { color:#70dcff!important; }
+.teams-editor [class~="text-[#292d34]"],.teams-editor [class~="text-[#5e5a52]"],.teams-editor [class~="text-[#665f54]"],.teams-editor [class~="text-[#817b70]"] { color:#d4def0!important; }
+.teams-editor [class~="border-white/10"],.teams-editor [class~="border-white/15"],.teams-editor [class~="border-[#d8d0bd]"],.teams-editor [class~="border-[#ded7c8]"] { border-color:rgba(148,178,221,.24)!important; }
+.teams-editor input:not([type="range"]),.teams-editor select,.teams-editor textarea { background:#0b1730!important; color:#f4f7ff!important; border-color:rgba(148,178,221,.3)!important; }
+.teams-editor select option { background:#0b1730; color:#f4f7ff; }
+.teams-editor [class~="bg-cyan-300"] { background:#ed526d!important; color:#fff!important; }
+.teams-editor [class~="bg-cyan-300/10"] { background:rgba(70,190,255,.13)!important; }
+.teams-editor [class~="bg-[#f3e8df]"] { background:rgba(237,82,109,.16)!important; }
+.teams-editor [class~="bg-[#f1eee5]"] { background:#182947!important; }
+.teams-editor [class~="text-[#928b7e]"] { color:#91a6c8!important; }
+.teams-editor [class~="bg-[#a83e3c]"] { background:#ed526d!important; color:#fff!important; }
+.teams-editor [class~="text-[#a83e3c]"] { color:#ff8194!important; }
+.teams-editor span[style*="background"] { color:#fff!important; }
+.champions-range { width:100%; height:8px; border-radius:999px; appearance:none; -webkit-appearance:none; background:linear-gradient(to right,#31c7ed 0%,#31c7ed var(--range-fill),#293d5d var(--range-fill),#293d5d 100%); outline:none; cursor:ew-resize; }
+.champions-range::-webkit-slider-thumb { -webkit-appearance:none; width:18px; height:18px; border-radius:50%; background:#31c7ed; border:3px solid #eaf8ff; box-shadow:0 0 0 1px #168ab8; }
+.champions-range::-moz-range-thumb { width:13px; height:13px; border-radius:50%; background:#31c7ed; border:3px solid #eaf8ff; box-shadow:0 0 0 1px #168ab8; }
+.champions-range:focus-visible { outline:2px solid #31c7ed; outline-offset:4px; }
