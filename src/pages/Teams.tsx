@@ -91,8 +91,6 @@ export function Teams() {
  const abilitySlugs=active.species==='greninja'?['battle-bond']:(activeForm?.ability_slugs||[]);
  const moveSlugs=active.form?(catalog.learnsets[active.form]||[]):[];
  const compatibleMegaStones=catalog.mega_stones.filter(x=>x.species_name_en===active.species);
- const compatibleMegaItems=compatibleMegaStones.map(x=>catalog.items.find(i=>i.slug===x.item_slug)).filter((x):x is CatalogEntry=>Boolean(x));
- const regularItems=catalog.items.filter(x=>!megaStoneSlugs.has(x.slug));
  const duplicateItems=useMemo(()=>{
   const selected=sets.map(x=>x.item).filter(Boolean);
   return selected.filter((x,i)=>selected.indexOf(x)!==i);
