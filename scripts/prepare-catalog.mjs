@@ -41,13 +41,13 @@ const variants = [
   ['squawkabilly-green-plumage','squawkabilly-blue-plumage','怒鸚哥（藍羽毛）',10260],
   ['squawkabilly-green-plumage','squawkabilly-white-plumage','怒鸚哥（白羽毛）',10262],
   ['sinistcha','sinistcha-masterpiece','來悲粗茶（傑作）',10233],
-  ['oricorio-baile','oricorio-pom-pom','花舞鳥（啪滋啪滋風格）',10123],
-  ['oricorio-baile','oricorio-pau','花舞鳥（呼拉呼拉風格）',10124],
-  ['oricorio-baile','oricorio-sensu','花舞鳥（輕盈輕盈風格）',10125],
+  ['flamigo','oricorio-pom-pom','花舞鳥（啪滋啪滋風格）',10123],
+  ['flamigo','oricorio-pau','花舞鳥（呼拉呼拉風格）',10124],
+  ['flamigo','oricorio-sensu','花舞鳥（輕盈輕盈風格）',10125],
 ];
 for (const [base,slug,label,sprite] of variants) clone(base,slug,label,sprite);
 
-// Additional forms visible in the supplied roster are separate recruit entries.
+// Normalize the three Oricorio style entries to their own species metadata.\nfor (const [slug,type] of [['oricorio-pom-pom','電'],['oricorio-pau','超能力'],['oricorio-sensu','幽靈']]) { const form=find(slug); if(form){ form.species_name_zh_tw='花舞鳥'; form.species_name_en='Oricorio'; form.national_dex=741; form.type_1=type; form.type_2='飛行'; form.ability_slugs=['dancer']; } }\n// Additional forms visible in the supplied roster are separate recruit entries.
 const mausholdFour = find('maushold-family-of-four');
 if (mausholdFour) { mausholdFour.team_selectable = true; mausholdFour.regulation_status = 'screenshot_roster'; }
 // Blue and white plumage are visible as separate entries in the supplied roster.
