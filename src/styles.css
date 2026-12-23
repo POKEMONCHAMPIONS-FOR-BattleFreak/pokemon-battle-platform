@@ -11,3 +11,9 @@
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; min-height: 100vh; }
 button, a { transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease; }
+
+/* Team builder range controls: isolated stacking context prevents neighboring rows from overlapping while dragging. */
+.team-sp-slider{appearance:none;-webkit-appearance:none;height:8px;border-radius:999px;background:linear-gradient(to right,#429b68 0%,#429b68 var(--fill),#d9d8cf var(--fill),#d9d8cf 100%);outline:none;position:relative;z-index:0;touch-action:pan-y;}
+.team-sp-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;background:#429b68;border:3px solid #fff;box-shadow:0 0 0 1px #429b68;cursor:grab;}
+.team-sp-slider::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:#429b68;border:3px solid #fff;box-shadow:0 0 0 1px #429b68;cursor:grab;}
+.team-sp-slider:focus-visible{outline:2px solid #a83e3c;outline-offset:4px;}
