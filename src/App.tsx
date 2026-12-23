@@ -17,7 +17,9 @@ export default function App() {
         <Route path="/teams" element={<Teams />} />
         <Route path="/pokedex" element={<Pokedex mode="database" />} />
         <Route path="/recruit" element={<Pokedex mode="recruit" />} />
-        <Route path="/battle-tools" element={<BattleTools />} />
+        <Route path="/speed-line" element={<BattleTools mode="speed" />} />
+        <Route path="/damage-calculator" element={<BattleTools mode="damage" />} />
+        <Route path="/battle-tools" element={<Navigate to="/speed-line" replace />} />
         <Route path="/statistics" element={<Statistics />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="*" element={<Navigate to="/" replace />} />
