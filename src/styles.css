@@ -49,3 +49,6 @@ button, a { transition: color 150ms ease, background-color 150ms ease, border-co
   paint-order:stroke fill;
   text-shadow:0 1px 0 #020611,1px 0 0 #020611,-1px 0 0 #020611,0 -1px 0 #020611,0 2px 3px rgba(0,0,0,.75);
 }
+
+/* Increase readability of site typography. */
+html { font-size: 150%; }
