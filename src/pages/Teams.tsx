@@ -70,6 +70,12 @@ export function Teams() {
  const [showImport,setShowImport]=useState(false);
  const [showPokemonPicker,setShowPokemonPicker]=useState(false);
  const [pokemonQuery,setPokemonQuery]=useState('');
+ const [showMovePicker,setShowMovePicker]=useState(false);
+ const [movePickerSlot,setMovePickerSlot]=useState(0);
+ const [moveQuery,setMoveQuery]=useState('');
+ const [showItemPicker,setShowItemPicker]=useState(false);
+ const [itemQuery,setItemQuery]=useState('');
+ const [itemCategory,setItemCategory]=useState<'all'|'mega'|'held'|'berry'>('all');
  const [selectedTypes,setSelectedTypes]=useState<string[]>([]);
  const [importText,setImportText]=useState('');
  const [busy,setBusy]=useState(false);
@@ -179,6 +185,15 @@ export function Teams() {
  }
  const abilityEntries=abilitySlugs.map(s=>catalog.abilities.find(x=>x.slug===s)).filter((x):x is CatalogEntry=>Boolean(x));
  const moveEntries=moveSlugs.map(s=>catalog.moves.find(x=>x.slug===s)).filter((x):x is CatalogEntry=>Boolean(x));
+ const filteredMoves=moveEntries.filter(x=>!moveQuery.trim()||[x.name_zh_tw,x.name_en,x.slug].join(' ').toLowerCase().includes(moveQuery.trim().toLowerCase()));
+ const itemIsBerry=(x:CatalogEntry)=>/berry|樹果|果實/i.test([x.slug,x.name_en,x.name_zh_tw,x.category||''].join(' '));
+ const filteredItems=catalog.items.filter(x=>{
+  const mega=megaStoneSlugs.has(x.slug), berry=itemIsBerry(x);
+  const categoryOk=itemCategory==='all'||(itemCategory==='mega'&&mega)||(itemCategory==='berry'&&berry)||(itemCategory==='held'&&!mega&&!berry);
+  const queryOk=!itemQuery.trim()||[x.name_zh_tw,x.name_en,x.slug].join(' ').toLowerCase().includes(itemQuery.trim().toLowerCase());
+  const compatible=!mega||compatibleMegaStones.some(m=>m.item_slug===x.slug);
+  return categoryOk&&queryOk&&compatible;
+ }).sort((a,b)=>Number(megaStoneSlugs.has(b.slug))-Number(megaStoneSlugs.has(a.slug))||a.name_zh_tw.localeCompare(b.name_zh_tw,'zh-Hant'));
 
  return <div className="teams-editor grid gap-5 xl:grid-cols-[280px_minmax(0,1fr)]">
   <aside className="h-fit rounded-2xl border border-white/10 bg-slate-900 p-4">
@@ -228,10 +243,13 @@ export function Teams() {
       </div>
       <label className="text-sm text-slate-400">暱稱<input value={active.nickname} onChange={e=>updateSlot('nickname',e.target.value)} maxLength={24} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"/></label>
       <label className="text-sm text-slate-400">等級<input value="50（固定）" readOnly className="mt-1.5 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-slate-500"/></label>
-      <label className="text-sm text-slate-400">持有道具
-       <select value={active.item} onChange={e=>updateSlot('item',e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white"><option value="">無</option><optgroup label="一般道具">{regularItems.map(x=><option key={x.slug} value={x.slug}>{x.name_zh_tw} · {x.name_en}</option>)}</optgroup>{compatibleMegaItems.length>0&&<optgroup label="這隻寶可夢可用的 Mega Stone">{compatibleMegaItems.map(x=><option key={x.slug} value={x.slug}>{x.name_zh_tw} · {x.name_en}</option>)}</optgroup>}</select>
+      <div className="text-sm text-slate-400">持有道具
+       <button type="button" onClick={()=>{setItemQuery('');setItemCategory('all');setShowItemPicker(true);}} className="mt-1.5 flex min-h-[58px] w-full items-center gap-3 rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-left hover:border-cyan-300">
+        {active.item? <><img src={`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${active.item}.png`} alt="" className="h-9 w-9 object-contain" onError={e=>{e.currentTarget.style.visibility='hidden';}}/><span className="min-w-0 flex-1"><strong className="block text-sm text-white">{catalog.items.find(x=>x.slug===active.item)?.name_zh_tw}</strong><span className="block truncate text-[10px] text-slate-400">{catalog.items.find(x=>x.slug===active.item)?.name_en}</span></span></>:<span className="flex-1 text-sm text-slate-400">選擇攜帶道具或超級石…</span>}
+        <span className="rounded-md bg-rose-500 px-3 py-2 text-xs font-bold text-white">選擇</span>
+       </button>
        {active.item&&<span className="mt-1 block text-xs text-[#817b70]">{catalog.items.find(x=>x.slug===active.item)?.description}</span>}
-      </label>
+      </div>
       <label className="text-sm text-slate-400">特性
        <select value={active.ability} onChange={e=>updateSlot('ability',e.target.value)} disabled={!activeForm} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white disabled:opacity-50"><option value="">選擇特性</option>{abilityEntries.map(x=><option key={x.slug} value={x.slug}>{x.name_zh_tw} · {x.name_en}</option>)}</select>
        {active.ability&&<span className="mt-1 block text-xs text-[#817b70]">{catalog.abilities.find(x=>x.slug===active.ability)?.description}</span>}
@@ -250,10 +268,13 @@ export function Teams() {
 
      <div className="rounded-xl border border-white/10 bg-slate-950/70 p-4">
       <h3 className="font-bold text-cyan-200">招式（最多四招）</h3>
-      <div className="mt-3 grid gap-2 sm:grid-cols-2">{[0,1,2,3].map(i=>{const chosen=moveEntries.find(x=>x.slug===active.moves[i]);return <label key={i} className="rounded-xl border border-[#ded7c8] bg-white p-3 text-xs text-[#665f54]">招式 {i+1}
-       <select value={active.moves[i]||''} onChange={e=>updateMove(i,e.target.value)} disabled={!activeForm} className="mt-1.5 w-full rounded-lg border border-[#d8d0bd] bg-white px-2.5 py-2.5 text-sm text-[#292d34] disabled:opacity-50"><option value="">未選擇</option>{moveEntries.map(x=><option key={x.slug} value={x.slug} style={{color:typeColors[x.type||'']||'#e5e7eb'}}>{x.name_zh_tw} · {x.name_en}</option>)}</select>
-       {chosen&&<div className="mt-2 space-y-1.5"><strong className="block text-sm font-extrabold" style={{color:typeColors[chosen.type||'']||'#cbd5e1'}}>{chosen.name_zh_tw} <span className="text-[10px] font-semibold opacity-70">{chosen.name_en}</span></strong><div className="flex flex-wrap items-center gap-1.5"><span className="rounded-full px-2 py-1 text-[10px] font-bold text-white" style={{background:typeColors[chosen.type||'']||'#777'}}>{typeLabel(chosen.type||'')}</span><span className="rounded-full bg-[#eee9de] px-2 py-1 text-[10px] font-semibold text-[#665f54]">{moveCategoryLabel(chosen.category||'status')}</span><span className="text-[10px] text-[#817b70]">威力 {chosen.power??'—'} · 命中 {chosen.accuracy??'—'} · PP {chosen.pp??'—'}</span></div>{chosen.description&&<p className="line-clamp-2 text-[10px] leading-4 text-[#817b70]">{chosen.description}</p>}</div>}
-      </label>})}</div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">{[0,1,2,3].map(i=>{const chosen=moveEntries.find(x=>x.slug===active.moves[i]);return <div key={i} className="rounded-xl border border-white/15 bg-slate-900 p-3 text-xs text-slate-300">招式 {i+1}
+       <button type="button" disabled={!activeForm} onClick={()=>{setMovePickerSlot(i);setMoveQuery('');setShowMovePicker(true);}} className="mt-1.5 flex min-h-[46px] w-full items-center gap-2 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-left disabled:opacity-50">
+        {chosen?<><span className="min-w-0 flex-1 truncate text-sm font-black move-outline" style={{'--move-color':typeColors[chosen.type||'']||'#fff'} as React.CSSProperties}>{chosen.name_zh_tw} <span className="text-[10px]">{chosen.name_en}</span></span><span className="rounded-full px-2 py-1 text-[10px] font-bold text-white" style={{background:typeColors[chosen.type||'']||'#777'}}>{typeLabel(chosen.type||'')}</span></>:<span className="flex-1 text-sm text-slate-500">選擇招式…</span>}
+        <span className="text-[10px] text-cyan-200">挑選</span>
+       </button>
+       {chosen&&<div className="mt-2 flex flex-wrap items-center gap-1.5"><span className="rounded-full bg-slate-800 px-2 py-1 text-[10px] font-semibold text-slate-200">{moveCategoryLabel(chosen.category||'status')}</span><span className="text-[10px] text-slate-300">威力 {chosen.power??'—'} · 命中 {chosen.accuracy??'—'} · PP {chosen.pp??'—'}</span></div>}
+      </div>})}</div>
       {!activeForm&&<p className="mt-2 text-xs text-slate-500">先選擇寶可夢形態，才會顯示該形態的合法招式與特性。</p>}
      </div>
     </div>
@@ -275,6 +296,32 @@ export function Teams() {
     <button onClick={handleSave} disabled={busy} className="inline-flex items-center gap-2 rounded-lg bg-cyan-300 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-cyan-200 disabled:opacity-50"><Save size={16}/> {busy?'保存中…':'保存隊伍版本'}</button>
    </div>
   </section>
+  {showMovePicker&&<div className="fixed inset-0 z-[110] flex items-center justify-center bg-[#020817]/85 p-3 backdrop-blur-sm" onMouseDown={e=>{if(e.target===e.currentTarget)setShowMovePicker(false);}}>
+   <section className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-cyan-300/25 bg-[#0b1730] text-white shadow-2xl">
+    <header className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div><p className="text-[10px] font-bold tracking-[.2em] text-cyan-300">MOVE SELECTOR</p><h3 className="text-lg font-black">選擇招式 · 第 {movePickerSlot+1} 招</h3></div><button onClick={()=>setShowMovePicker(false)} className="rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/10">關閉 ✕</button></header>
+    <div className="border-b border-white/10 p-3"><input autoFocus value={moveQuery} onChange={e=>setMoveQuery(e.target.value)} placeholder="搜尋招式中文、英文名稱…" className="w-full rounded-xl border border-white/15 bg-slate-950 px-4 py-3 text-sm text-white outline-none focus:border-cyan-300"/><p className="mt-2 text-xs text-slate-400">符合條件：{filteredMoves.length} 招 · 已依該寶可夢形態的可學招式篩選</p></div>
+    <div className="min-h-0 flex-1 overflow-y-auto p-3"><div className="grid gap-2 sm:grid-cols-2">{filteredMoves.map(x=><button key={x.slug} onClick={()=>{updateMove(movePickerSlot,x.slug);setShowMovePicker(false);}} className="rounded-xl border border-white/10 bg-slate-900 p-3 text-left transition hover:border-cyan-300 hover:bg-slate-800">
+     <div className="flex items-start justify-between gap-2"><span className="move-outline text-base font-black" style={{'--move-color':typeColors[x.type||'']||'#fff'} as React.CSSProperties}>{x.name_zh_tw}</span><span className="shrink-0 rounded-full px-2 py-1 text-[10px] font-bold text-white" style={{background:typeColors[x.type||'']||'#777'}}>{typeLabel(x.type||'')}</span></div>
+     <p className="mt-0.5 text-[10px] text-slate-400">{x.name_en}</p><div className="mt-2 flex flex-wrap gap-1.5"><span className="rounded-md bg-slate-800 px-2 py-1 text-[10px] text-slate-200">{moveCategoryLabel(x.category||'status')}</span><span className="rounded-md bg-slate-800 px-2 py-1 text-[10px] text-slate-200">威力 {x.power??'—'}</span><span className="rounded-md bg-slate-800 px-2 py-1 text-[10px] text-slate-200">命中 {x.accuracy??'—'}</span><span className="rounded-md bg-slate-800 px-2 py-1 text-[10px] text-slate-200">PP {x.pp??'—'}</span></div>{x.description&&<p className="mt-2 line-clamp-2 text-[10px] leading-4 text-slate-400">{x.description}</p>}
+    </button>)}</div>{filteredMoves.length===0&&<p className="p-8 text-center text-sm text-slate-400">找不到符合的招式。</p>}</div>
+   </section>
+  </div>}
+  {showItemPicker&&<div className="fixed inset-0 z-[110] flex items-center justify-center bg-[#020817]/85 p-3 backdrop-blur-sm" onMouseDown={e=>{if(e.target===e.currentTarget)setShowItemPicker(false);}}>
+   <section className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-cyan-300/25 bg-[#0b1730] text-white shadow-2xl">
+    <header className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div><p className="text-[10px] font-bold tracking-[.2em] text-cyan-300">ITEM SELECTOR</p><h3 className="text-lg font-black">選擇持有道具</h3></div><button onClick={()=>setShowItemPicker(false)} className="rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/10">關閉 ✕</button></header>
+    <div className="space-y-3 border-b border-white/10 p-3"><input autoFocus value={itemQuery} onChange={e=>setItemQuery(e.target.value)} placeholder="搜尋道具中文、英文名稱…" className="w-full rounded-xl border border-white/15 bg-slate-950 px-4 py-3 text-sm text-white outline-none focus:border-cyan-300"/>
+     <div className="flex flex-wrap gap-2">{[['all','全部'],['mega','超級石'],['held','攜帶道具'],['berry','樹果']].map(([key,label])=><button key={key} onClick={()=>setItemCategory(key as typeof itemCategory)} className={'rounded-full border px-3 py-2 text-xs font-bold '+(itemCategory===key?'border-cyan-300 bg-cyan-300 text-slate-950':'border-white/15 bg-slate-900 text-slate-300')}>{label}</button>)}</div>
+     <p className="text-xs text-slate-400">符合條件：{filteredItems.length} 件。超級石固定優先排列；只顯示目前寶可夢可使用的超級石。</p>
+    </div>
+    <div className="min-h-0 flex-1 overflow-y-auto p-3"><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+     <button onClick={()=>{updateSlot('item','');setShowItemPicker(false);}} className="flex items-center gap-3 rounded-xl border border-dashed border-white/20 bg-slate-900 p-3 text-left hover:border-cyan-300"><span className="flex h-12 w-12 items-center justify-center text-xl">－</span><span className="text-sm font-bold">不攜帶道具</span></button>
+     {filteredItems.map(x=><button key={x.slug} onClick={()=>{updateSlot('item',x.slug);setShowItemPicker(false);}} className={'flex min-w-0 items-center gap-3 rounded-xl border bg-slate-900 p-3 text-left hover:border-cyan-300 '+(active.item===x.slug?'border-cyan-300':'border-white/10')}>
+      <img src={`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${x.slug}.png`} alt="" loading="lazy" className="h-12 w-12 shrink-0 object-contain" onError={e=>{e.currentTarget.style.visibility='hidden';}}/>
+      <span className="min-w-0 flex-1"><strong className="block truncate text-sm text-white">{x.name_zh_tw}</strong><span className="block truncate text-[10px] text-slate-400">{x.name_en}</span><span className="mt-1 inline-block rounded-md bg-slate-800 px-2 py-0.5 text-[9px] text-cyan-200">{megaStoneSlugs.has(x.slug)?'超級石':itemIsBerry(x)?'樹果':'攜帶道具'}</span></span>
+     </button>)}
+    </div>{filteredItems.length===0&&<p className="p-8 text-center text-sm text-slate-400">找不到符合的道具。</p>}</div>
+   </section>
+  </div>}
   {showPokemonPicker&&<div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#07101f]/80 p-3 backdrop-blur-sm" onMouseDown={e=>{if(e.target===e.currentTarget)setShowPokemonPicker(false);}}>
    <section className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#d8d0bd] bg-[#f7f4eb] text-[#292d34] shadow-2xl">
     <header className="flex items-center justify-between border-b border-[#ded7c8] px-4 py-3"><div><p className="text-[10px] font-bold tracking-[.2em] text-[#a83e3c]">POKÉMON SELECTOR / REGULATION M-D</p><h3 className="text-lg font-black">選擇寶可夢</h3></div><button onClick={()=>setShowPokemonPicker(false)} className="rounded-lg px-3 py-2 text-sm text-[#665f54] hover:bg-[#ebe5d8]">關閉 ✕</button></header>
