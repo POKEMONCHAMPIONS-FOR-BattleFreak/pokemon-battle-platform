@@ -73,6 +73,18 @@ function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,t
  if(terrain==='psychic'&&move.type==='psychic')modifier*=1.3;
  if(terrain==='misty'&&move.type==='dragon')modifier*=.5;
  if(attacker.status==='burn'&&physical&&attacker.ability!=='guts')modifier*=.5;
+ const item=attacker.item;
+ if(physical&&item==='choice-band')modifier*=1.5;
+ if(!physical&&item==='choice-specs')modifier*=1.5;
+ if(item==='life-orb')modifier*=1.3;
+ if(item==='expert-belt'&&effectiveness(move.type||'normal',defForm)>1)modifier*=1.2;
+ if(physical&&item==='muscle-band')modifier*=1.1;
+ if(!physical&&item==='wise-glasses')modifier*=1.1;
+ const typeBoostItems:Record<string,string>={charcoal:'fire',mystic-water:'water',magnet:'electric',miracle-seed:'grass',never-melt-ice:'ice',black-belt:'fighting',poison-barb:'poison',soft-sand:'ground',sharp-beak:'flying',twisted-spoon:'psychic',silver-powder:'bug',hard-stone:'rock',spell-tag:'ghost',dragon-fang:'dragon',black-glasses:'dark',metal-coat:'steel',silk-scarf:'normal',pixie-plate:'fairy'};
+ if(typeBoostItems[item]===move.type)modifier*=1.2;
+ if(item==='adamant-orb'&&attacker.form.includes('dialga')&&['steel','dragon'].includes(move.type||''))modifier*=1.2;
+ if(item==='lustrous-orb'&&attacker.form.includes('palkia')&&['water','dragon'].includes(move.type||''))modifier*=1.2;
+ if(item==='griseous-orb'&&attacker.form.includes('giratina')&&['ghost','dragon'].includes(move.type||''))modifier*=1.2;
  if(screen!=='none'&&!critical)modifier*=screen==='reflect'&&physical?.5:screen==='light'&&!physical?.5:screen==='aurora'?.5:1;
  if(helping)modifier*=1.5;
  if(critical)modifier*=1.5;
@@ -125,7 +137,7 @@ function SidePanel({title,side,setSide,mode}:{title:string;side:Side;setSide:(s:
    <Field label="狀態"><Select value={side.status} onChange={v=>update({status:v})}><option value="normal">正常</option>{mode==='damage'&&<option value="burn">灼傷</option>}<option value="paralysis">麻痺</option></Select></Field>
   </div>
   <div className="mt-3 space-y-2"><div className="flex justify-between text-xs font-semibold"><span>{mode==='speed'?'速度 SP 調整':'能力值調整（SP）'}</span><span>{mode==='speed'?side.sp.spe:Object.values(side.sp).reduce((s,v)=>s+v,0)} / {mode==='speed'?'32':'66'}</span></div>
-   {(mode==='speed'?(['spe'] as Stat[]):statKeys).map(k=><div key={k} className="grid grid-cols-[42px_1fr_36px_42px] items-center gap-2 text-xs"><span>{statNames[k]}</span><input type="range" min="0" max={mode==='speed'?32:Math.min(32,66-Object.entries(side.sp).filter(([key])=>key!==k).reduce((s,[,v])=>s+v,0))} value={side.sp[k]} onChange={e=>update({sp:{...side.sp,[k]:Number(e.target.value)}})} className="w-full accent-emerald-400"/><span className="text-right tabular-nums">{side.sp[k]}</span><b className="text-right text-emerald-300">{actual[k]}</b></div>)}
+   {(mode==='speed'?(['spe'] as Stat[]):statKeys).map(k=><div key={k} className="grid grid-cols-[42px_1fr_36px_42px] items-center gap-2 text-xs"><span>{statNames[k]}</span><input type="range" min="0" max={mode==='speed'?32:Math.min(32,66-Object.entries(side.sp).filter(([key])=>key!==k).reduce((s,[,v])=>s+v,0))} value={side.sp[k]} onChange={e=>update({sp:{...side.sp,[k]:Number(e.target.value)}})} className="w-full touch-none accent-emerald-400" style={{touchAction:"none"}}/><span className="text-right tabular-nums">{side.sp[k]}</span><b className="text-right text-emerald-300">{actual[k]}</b></div>)}
   </div>
   <div className="mt-3 grid grid-cols-3 gap-2">{(mode==='speed'?(['spe'] as Stat[]):statKeys).map(k=><Field key={k} label={statNames[k]+'階級'}><Select value={String(side.boost[k])} onChange={v=>update({boost:{...side.boost,[k]:Number(v)}})}>{Array.from({length:13},(_,i)=>i-6).map(v=><option key={v} value={v}>{v>0?'+'+v:v}</option>)}</Select></Field>)}</div>
   {mode==='damage'&&<Field label="目前 HP (%)"><input type="number" min="1" max="100" value={side.hp} onChange={e=>update({hp:Math.max(1,Math.min(100,Number(e.target.value)||1))})} className="rounded-lg border border-white/15 bg-slate-950 px-3 py-2"/></Field>}
