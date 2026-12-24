@@ -83,7 +83,7 @@ function calcSpeed(side:Side,weather:string,tailwind:boolean) {
  const value=Math.floor(base*mult);
  return {value,base,mult,form:f};
 }
-function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,terrain:string,screen:string,helping:boolean,critical:boolean) {
+function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,terrain:string,screen:string,helping:boolean,critical:boolean,friendGuard:boolean) {
  const atkForm=getForm(attacker),defForm=getForm(defender),a=statsFor(attacker),d=statsFor(defender);
  const ability=attacker.ability, mechanic=getMoveMechanic(move), flags=mechanic.flags;
  const moveType=getEffectiveMoveType(move,ability);
@@ -118,6 +118,18 @@ function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,t
  if(ability==='punk-rock'&&flags.sound)modifier*=1.3;
  // 龐克搖滾同時使持有者受到的聲音招式傷害減半。
  if(defender.ability==='punk-rock'&&flags.sound)modifier*=.5;
+ // 防禦型特性：依招式屬性、類別及標籤套用減傷。
+ if(defender.ability==='thick-fat'&&['fire','ice'].includes(moveType))modifier*=.5;
+ if(defender.ability==='heatproof'&&moveType==='fire')modifier*=.5;
+ if(defender.ability==='water-bubble'&&moveType==='fire')modifier*=.5;
+ if(defender.ability==='ice-scales'&&!physical)modifier*=.5;
+ if(defender.ability==='fluffy'){
+  if(flags.contact)modifier*=.5;
+  if(moveType==='fire')modifier*=2;
+ }
+ if(['filter','solid-rock','prism-armor'].includes(defender.ability)&&effectiveness(moveType,defForm)>1)modifier*=.75;
+ if(['multiscale','shadow-shield'].includes(defender.ability)&&defender.hp>=100)modifier*=.5;
+ if(friendGuard)modifier*=.75;
  if(ability==='sand-force'&&weather==='sand'&&['rock','ground','steel'].includes(moveType))modifier*=1.3;
  if(ability==='adaptability'&&[atkForm.type_1,atkForm.type_2].includes(moveType))modifier*=2/1.5;
  if(ability==='neuroforce'&&effectiveness(moveType,defForm)>1)modifier*=1.25;
@@ -210,7 +222,7 @@ export function BattleTools({mode='speed'}:{mode?:'speed'|'damage'}){
  const tab=mode;
  const [left,setLeft]=useState<Side>(emptySide),[right,setRight]=useState<Side>(()=>({...emptySide(),form:roster[1]?.source_slug||roster[0]?.source_slug||''}));
  const [weather,setWeather]=useState('none'),[terrain,setTerrain]=useState('none'),[tailwind,setTailwind]=useState(false),[trickRoom,setTrickRoom]=useState(false);
- const [screen,setScreen]=useState('none');const [helping,setHelping]=useState(false);const [critical,setCritical]=useState(false);const [query,setQuery]=useState('');
+ const [screen,setScreen]=useState('none');const [helping,setHelping]=useState(false);const [critical,setCritical]=useState(false);const [leftFriendGuard,setLeftFriendGuard]=useState(false);const [rightFriendGuard,setRightFriendGuard]=useState(false);const [query,setQuery]=useState('');
  const leftSpeed=calcSpeed(left,weather,tailwind);
  const speedRows=useMemo(()=>{
   const megaForms=catalog.mega_stones.map(stone=>catalog.forms.find(f=>f.source_slug===stone.mega_form_slug)).filter((f):f is Form=>Boolean(f));
@@ -221,7 +233,7 @@ export function BattleTools({mode='speed'}:{mode?:'speed'|'damage'}){
  return <div className="space-y-5">
   <header><p className="text-xs font-bold tracking-[.2em] text-cyan-300">BATTLE ANALYSIS</p><h1 className="mt-2 text-3xl font-black">{tab==='speed'?'速度線':'傷害計算器'}</h1><p className="mt-2 text-sm text-slate-400">使用 M-D 圖鑑資料進行即時計算；不會寫入資料庫。</p></header>
 
-  {tab==='speed'?<SidePanel title="速度線設定" side={left} setSide={setLeft} mode="speed"/>:<div className="grid gap-4 xl:grid-cols-2"><SidePanel title="我方" side={left} setSide={setLeft} mode="damage" damageResults={left.moves.map(slug=>{const m=catalog.moves.find(x=>x.slug===slug);return m?calculateDamage(left,right,m,weather,terrain,screen,helping,critical):null;})}/><SidePanel title="對方" side={right} setSide={setRight} mode="damage" damageResults={right.moves.map(slug=>{const m=catalog.moves.find(x=>x.slug===slug);return m?calculateDamage(right,left,m,weather,terrain,screen,false,critical):null;})}/></div>}
+  {tab==='speed'?<SidePanel title="速度線設定" side={left} setSide={setLeft} mode="speed"/>:<div className="grid gap-4 xl:grid-cols-2"><SidePanel title="我方" side={left} setSide={setLeft} mode="damage" damageResults={left.moves.map(slug=>{const m=catalog.moves.find(x=>x.slug===slug);return m?calculateDamage(left,right,m,weather,terrain,screen,helping,critical,rightFriendGuard):null;})}/><SidePanel title="對方" side={right} setSide={setRight} mode="damage" damageResults={right.moves.map(slug=>{const m=catalog.moves.find(x=>x.slug===slug);return m?calculateDamage(right,left,m,weather,terrain,screen,false,critical,leftFriendGuard):null;})}/></div>}
   <section className="rounded-2xl border border-white/15 bg-slate-950/85 p-4">
    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
     <Field label="天氣"><Select value={weather} onChange={setWeather}><option value="none">無天氣</option><option value="sun">大晴天</option><option value="rain">下雨</option><option value="sand">沙暴</option><option value="snow">下雪</option></Select></Field>
@@ -231,11 +243,11 @@ export function BattleTools({mode='speed'}:{mode?:'speed'|'damage'}){
    </div>
    {tab==='speed'?<div className="mt-4 rounded-xl bg-slate-900 p-3"><p className="text-xs text-slate-400">目前設定最終速度</p><p className="mt-1 text-2xl font-black text-emerald-300">{leftSpeed.value}</p><p className="text-xs text-slate-500">基礎實數 {leftSpeed.base} · 速度倍率 ×{leftSpeed.mult}</p></div>:
    <div className="mt-4 space-y-4">
-    <div className="flex flex-wrap items-center gap-4 text-xs text-slate-300"><span className="font-semibold text-cyan-200">傷害修正</span><label className="flex items-center gap-2"><input type="checkbox" checked={helping} onChange={e=>setHelping(e.target.checked)}/>幫助（我方攻擊）</label><label className="flex items-center gap-2"><input type="checkbox" checked={critical} onChange={e=>setCritical(e.target.checked)}/>要害</label></div>
+    <div className="flex flex-wrap items-center gap-4 text-xs text-slate-300"><span className="font-semibold text-cyan-200">傷害修正</span><label className="flex items-center gap-2"><input type="checkbox" checked={helping} onChange={e=>setHelping(e.target.checked)}/>幫助（我方攻擊）</label><label className="flex items-center gap-2"><input type="checkbox" checked={critical} onChange={e=>setCritical(e.target.checked)}/>要害</label><label className="flex items-center gap-2"><input type="checkbox" checked={leftFriendGuard} onChange={e=>setLeftFriendGuard(e.target.checked)}/>我方隊友有友情守護</label><label className="flex items-center gap-2"><input type="checkbox" checked={rightFriendGuard} onChange={e=>setRightFriendGuard(e.target.checked)}/>對方隊友有友情守護</label></div>
     
    </div>}
   </section>
   {tab==='speed'&&<section className="rounded-2xl border border-white/15 bg-slate-950/85 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">M-D 速度線列表</h2><p className="text-xs text-slate-400">包含一般形態與超級進化形態；只列速度種族值，以及 50 級、速度個性、SP 0 的速度參考值。</p></div><div className="relative"><Search size={15} className="absolute left-3 top-2.5 text-slate-500"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜尋寶可夢" className="rounded-lg border border-white/15 bg-slate-900 py-2 pl-9 pr-3 text-sm"/></div></div><div className="mt-3 overflow-x-auto"><table className="w-full min-w-[980px] text-left text-sm"><thead className="text-xs text-slate-400"><tr><th className="p-2">寶可夢／形態</th><th className="p-2">速度種族值</th><th className="p-2">無性格速度</th><th className="p-2">極速</th><th className="p-2">講究圍巾</th><th className="p-2">速度 ×2</th></tr></thead><tbody>{filtered.map(x=><tr key={x.f.source_slug} className="border-t border-white/10"><td className="p-2"><div className="flex items-center gap-2">{x.f.sprite_url&&<img src={x.f.sprite_url} className="h-9 w-9 object-contain" alt=""/>}<span>{x.f.species_name_zh_tw}{x.f.form_name_zh_tw!==x.f.species_name_zh_tw?"（"+x.f.form_name_zh_tw+"）":""}</span>{catalog.mega_stones.some(s=>s.mega_form_slug===x.f.source_slug)&&<span className="whitespace-nowrap rounded bg-fuchsia-400/15 px-1.5 py-0.5 text-[10px] text-fuchsia-200">Mega</span>}</div></td><td className="p-2 font-semibold text-cyan-200 tabular-nums">{x.f.base_stats.spe??0}</td><td className="p-2 tabular-nums">{x.neutral}</td><td className="p-2 font-semibold text-emerald-300 tabular-nums">{x.natureSpeed}</td><td className="p-2 tabular-nums">{x.scarf}</td><td className="p-2 tabular-nums">{x.double}</td></tr>)}</tbody></table></div></section>}
-  <p className="text-xs leading-6 text-slate-500">計算說明：目前版本為通用第九世代傷害公式的初版估算，部分 Champions 專屬效果、特性、道具、招式例外及雙打場上修正尚未全部納入；請勿將未驗證項目視為官方精確結果。</p>
+  <p className="text-xs leading-6 text-slate-500">計算說明：目前為通用第九世代傷害公式估算，已加入常見防禦特性（厚脂肪、耐熱、水泡、冰鱗粉、毛茸茸、過濾／堅硬岩石／稜鏡裝甲、多重鱗片／幻影防守）及友情守護。友情守護以受擊方隊友存在為條件，減傷 25%；仍有部分 Champions 專屬效果及招式例外待驗證。</p>
  </div>;
 }
