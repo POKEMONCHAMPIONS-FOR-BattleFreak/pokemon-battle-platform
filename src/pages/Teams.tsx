@@ -292,7 +292,6 @@ export function Teams() {
     </div>
 
 
-   </div></div>
    </div>
 
    {error&&<p className="mt-4 rounded-lg border border-rose-400/25 bg-rose-400/10 p-3 text-sm text-rose-200">{error}</p>}
