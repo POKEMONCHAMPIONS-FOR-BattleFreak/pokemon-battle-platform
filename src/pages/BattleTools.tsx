@@ -175,7 +175,7 @@ function SidePanel({title,side,setSide,mode,damageResults}:{title:string;side:Si
  const [pickerOpen,setPickerOpen]=useState(false);const [pokemonQuery,setPokemonQuery]=useState('');const [selectedTypes,setSelectedTypes]=useState<string[]>([]);
  const [movePickerSlot,setMovePickerSlot]=useState<number|null>(null);const [selectedMoveTypes,setSelectedMoveTypes]=useState<string[]>([]);const [itemPickerOpen,setItemPickerOpen]=useState(false);
  const typeLabels:Record<string,string>={normal:'一般',fire:'火',water:'水',electric:'電',grass:'草',ice:'冰',fighting:'格鬥',poison:'毒',ground:'地面',flying:'飛行',psychic:'超能力',bug:'蟲',rock:'岩石',ghost:'幽靈',dragon:'龍',dark:'惡',steel:'鋼',fairy:'妖精'};
- const typeColors:Record<string,string>={normal:'#999780',fire:'#d85b42',water:'#4b91d2',electric:'#d9ae35',grass:'#58a66b',ice:'#70b8c5',fighting:'#b85d52',poison:'#9661a6',ground:'#b78a4a',flying:'#8a83c4',psychic:'#c35b8c',bug:'#8a9b43',rock:'#a18b50',ghost:'#705a9d',dragon:'#6b70bb',dark:'#665b55',steel:'#7b8a9b',fairy:'#c77fa9'};
+ 
  const megaStone=catalog.mega_stones.find(x=>x.species_name_en===catalog.forms.find(y=>y.source_slug===side.form)?.species_name_en);
  const pickerForms=roster.filter(x=>{const q=pokemonQuery.trim().toLowerCase();const words=[x.form_name_zh_tw,x.species_name_zh_tw,x.species_name_en,x.source_slug,String(x.national_dex)].join(' ').toLowerCase();const ts=[x.type_1,x.type_2].filter(Boolean) as string[];return (!q||words.includes(q))&&selectedTypes.every(t=>ts.includes(t));});
  const availableMoves=catalog.moves.filter(m=>(catalog.learnsets[side.form]||[]).includes(m.slug)&&isDamageMove(m)&&(!selectedMoveTypes.length||selectedMoveTypes.includes(m.type||'')));
