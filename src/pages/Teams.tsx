@@ -212,6 +212,12 @@ export function Teams() {
     </button>)}
     {!items.length&&<p className="rounded-xl border border-dashed border-white/15 p-4 text-sm text-slate-500">還沒有保存的隊伍。</p>}
    </div>
+   <div className="mt-5 border-t border-white/10 pt-4"><h3 className="text-sm font-bold text-cyan-200">隊伍成員 · {filled}/6</h3>   <div className="mt-4 grid grid-cols-2 gap-2">
+    {sets.map((p,i)=>{const form=catalog.forms.find(f=>f.source_slug===p.form);const mega=catalog.mega_stones.find(m=>m.item_slug===p.item&&m.species_name_en===p.species);const displayForm=mega?(catalog.forms.find(f=>f.source_slug===mega.mega_form_slug)||form):form;return <button key={i} onClick={()=>setActiveSlot(i)} className={'flex min-w-0 items-center gap-2 rounded-xl border px-2 py-2 text-left '+(activeSlot===i?'border-[#a83e3c] bg-[#f3e8df]':'border-[#d8d0bd] bg-white hover:border-[#a83e3c]')}>
+     {form?<img src={(displayForm||form).sprite_url} alt="" className="h-10 w-10 shrink-0 object-contain"/>:<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#f1eee5] text-xl text-[#b7b1a5]">＋</span>}
+     <span className="min-w-0 flex-1"><span className="block text-[10px] text-[#928b7e]">位置 {i+1}</span><strong className="block truncate text-xs text-[#292d34]">{displayForm?.form_name_zh_tw||'空欄'}</strong>{form&&<span className="mt-1 flex flex-wrap gap-1">{[(displayForm||form).type_1,(displayForm||form).type_2].filter(Boolean).map(t=><span key={t} className="rounded-full px-1.5 py-0.5 text-[9px] text-white" style={{background:typeColors[t||'']||'#777'}}>{typeLabel(t||'')}</span>)}</span>}</span>
+    </button>})}
+   </div></div>
   </aside>
 
   <section className="min-w-0 rounded-2xl border border-white/10 bg-slate-900 p-5">
@@ -231,16 +237,21 @@ export function Teams() {
     <label className="flex items-end gap-2 pb-2 text-sm text-slate-300"><input type="checkbox" checked={isPublic} onChange={e=>setIsPublic(e.target.checked)}/> 公開隊伍</label>
    </div>
 
-   <div className="mt-5 grid grid-cols-3 gap-2 sm:grid-cols-6">
-    {sets.map((p,i)=>{const form=catalog.forms.find(f=>f.source_slug===p.form);const mega=catalog.mega_stones.find(m=>m.item_slug===p.item&&m.species_name_en===p.species);const displayForm=mega?(catalog.forms.find(f=>f.source_slug===mega.mega_form_slug)||form):form;return <button key={i} onClick={()=>setActiveSlot(i)} className={'flex min-w-0 items-center gap-2 rounded-xl border px-2 py-2 text-left '+(activeSlot===i?'border-[#a83e3c] bg-[#f3e8df]':'border-[#d8d0bd] bg-white hover:border-[#a83e3c]')}>
-     {form?<img src={(displayForm||form).sprite_url} alt="" className="h-12 w-12 shrink-0 object-contain"/>:<span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[#f1eee5] text-xl text-[#b7b1a5]">＋</span>}
-     <span className="min-w-0 flex-1"><span className="block text-[10px] text-[#928b7e]">位置 {i+1}</span><strong className="block truncate text-xs text-[#292d34]">{displayForm?.form_name_zh_tw||'空欄'}</strong>{form&&<span className="mt-1 flex flex-wrap gap-1">{[(displayForm||form).type_1,(displayForm||form).type_2].filter(Boolean).map(t=><span key={t} className="rounded-full px-1.5 py-0.5 text-[9px] text-white" style={{background:typeColors[t||'']||'#777'}}>{typeLabel(t||'')}</span>)}</span>}</span>
-    </button>})}
-   </div>
-
-   <div className="mt-5 grid gap-5">
-    <div className="space-y-4">
-     <div className="grid gap-3 sm:grid-cols-2">
+   <div className="mt-5 grid items-start gap-4 xl:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
+    <div className="min-w-0 space-y-4">     <div className="rounded-xl border border-white/10 bg-slate-950/70 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold text-cyan-200">訓練點數</h3><strong className={pointTotal>66?'text-rose-300':'text-cyan-100'}>{pointTotal} / 66</strong></div>
+      <p className="mt-1 text-xs text-slate-500">寶可夢冠軍制：每隻最多 66 點，每項能力最多 32 點。沒有 IV、EV 或太晶欄位。</p>
+      <div className="mt-4 space-y-3">
+       <div className="grid grid-cols-[38px_30px_minmax(0,1fr)_58px_52px] items-center gap-2 px-1 text-[10px] font-semibold text-slate-500"><span>能力</span><span>種族</span><span>訓練點數</span><span className="text-center">SP</span><span className="text-right">實數</span></div>
+       {stats.map(s=><div key={s.key} className="grid grid-cols-[38px_30px_minmax(0,1fr)_58px_52px] items-center gap-2">
+        <span className="text-xs font-bold text-slate-300">{s.label}</span><strong className="text-xs tabular-nums text-amber-200">{battleForm?.base_stats[s.key]??'—'}</strong>
+        <input aria-label={s.label+' 訓練點數'} type="range" min="0" max="32" step="1" value={active.statPoints[s.key]} onChange={e=>updateStat(s.key,Number(e.target.value))} className="champions-range" style={{'--range-fill':(active.statPoints[s.key]/32*100)+'%'} as React.CSSProperties}/>
+        <input type="number" min="0" max="32" aria-label={s.label+' SP'} value={active.statPoints[s.key]} onChange={e=>updateStat(s.key,Number(e.target.value))} className="box-border min-w-0 w-full rounded-lg border border-white/15 bg-slate-900 px-2 py-1.5 text-center text-sm tabular-nums text-white [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"/>
+        <strong className="text-right text-sm tabular-nums text-cyan-200">{actualStat(s.key)}</strong>
+       </div>)}
+      </div>
+     </div></div>
+    <div className="min-w-0 space-y-4">     <div className="grid gap-3 sm:grid-cols-2">
       <div className="sm:col-span-2">
        <span className="text-sm font-semibold text-[#5e5a52]">寶可夢選擇 · M-D 合法名單</span>
        <button type="button" onClick={()=>{setPokemonQuery('');setSelectedTypes([]);setShowPokemonPicker(true);}} className="mt-1.5 flex w-full items-center gap-3 rounded-xl border border-[#d8d0bd] bg-white p-3 text-left hover:border-[#a83e3c]">
@@ -266,21 +277,6 @@ export function Teams() {
        <span className="mt-1 block text-xs text-[#817b70]">性格效果：{natureEffect(catalog.natures.find(x=>x.slug===active.nature) as CatalogEntry & {stat_up?:string;stat_down?:string})}</span>
       </label>
      </div>
-
-     <div className="rounded-xl border border-white/10 bg-slate-950/70 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold text-cyan-200">訓練點數</h3><strong className={pointTotal>66?'text-rose-300':'text-cyan-100'}>{pointTotal} / 66</strong></div>
-      <p className="mt-1 text-xs text-slate-500">寶可夢冠軍制：每隻最多 66 點，每項能力最多 32 點。沒有 IV、EV 或太晶欄位。</p>
-      <div className="mt-4 space-y-3">
-       <div className="grid grid-cols-[38px_30px_minmax(0,1fr)_58px_52px] items-center gap-2 px-1 text-[10px] font-semibold text-slate-500"><span>能力</span><span>種族</span><span>訓練點數</span><span className="text-center">SP</span><span className="text-right">實數</span></div>
-       {stats.map(s=><div key={s.key} className="grid grid-cols-[38px_30px_minmax(0,1fr)_58px_52px] items-center gap-2">
-        <span className="text-xs font-bold text-slate-300">{s.label}</span><strong className="text-xs tabular-nums text-amber-200">{battleForm?.base_stats[s.key]??'—'}</strong>
-        <input aria-label={s.label+' 訓練點數'} type="range" min="0" max="32" step="1" value={active.statPoints[s.key]} onChange={e=>updateStat(s.key,Number(e.target.value))} className="champions-range" style={{'--range-fill':(active.statPoints[s.key]/32*100)+'%'} as React.CSSProperties}/>
-        <input type="number" min="0" max="32" aria-label={s.label+' SP'} value={active.statPoints[s.key]} onChange={e=>updateStat(s.key,Number(e.target.value))} className="box-border min-w-0 w-full rounded-lg border border-white/15 bg-slate-900 px-2 py-1.5 text-center text-sm tabular-nums text-white [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"/>
-        <strong className="text-right text-sm tabular-nums text-cyan-200">{actualStat(s.key)}</strong>
-       </div>)}
-      </div>
-     </div>
-
      <div className="rounded-xl border border-white/10 bg-slate-950/70 p-4">
       <h3 className="font-bold text-cyan-200">招式（最多四招）</h3>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">{[0,1,2,3].map(i=>{const chosen=moveEntries.find(x=>x.slug===active.moves[i]);return <div key={i} className="rounded-xl border border-white/15 bg-slate-900 p-3 text-xs text-slate-300">招式 {i+1}
@@ -292,10 +288,11 @@ export function Teams() {
       </div>})}</div>
       {!activeForm&&<p className="mt-2 text-xs text-slate-500">先選擇寶可夢形態，才會顯示該形態的合法招式與特性。</p>}
      </div>
-     <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><span className="text-slate-400">隊伍已填寫</span><strong className="text-white">{filled} / 6</strong><span className="text-slate-400">重複道具</span><strong className={duplicateItems.length?'text-rose-300':'text-emerald-300'}>{duplicateItems.length?'有':'無'}</strong></div>{duplicateItems.length>0&&<p className="mt-1 text-xs text-rose-300">道具不可重複：{[...new Set(duplicateItems)].map(x=>catalog.items.find(i=>i.slug===x)?.name_zh_tw||x).join('、')}</p>}{current?.latest&&<p className="mt-2 text-xs text-slate-500">目前選擇：版本 {current.latest.version} · {new Date(current.latest.created_at).toLocaleString('zh-TW')}</p>}</div>
+<div className="rounded-xl border border-white/10 bg-slate-950/70 p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><span className="text-slate-400">隊伍已填寫</span><strong className="text-white">{filled} / 6</strong><span className="text-slate-400">重複道具</span><strong className={duplicateItems.length?'text-rose-300':'text-emerald-300'}>{duplicateItems.length?'有':'無'}</strong></div>{duplicateItems.length>0&&<p className="mt-1 text-xs text-rose-300">道具不可重複：{[...new Set(duplicateItems)].map(x=>catalog.items.find(i=>i.slug===x)?.name_zh_tw||x).join('、')}</p>}{current?.latest&&<p className="mt-2 text-xs text-slate-500">目前選擇：版本 {current.latest.version} · {new Date(current.latest.created_at).toLocaleString('zh-TW')}</p>}</div>
     </div>
 
 
+   </div></div>
    </div>
 
    {error&&<p className="mt-4 rounded-lg border border-rose-400/25 bg-rose-400/10 p-3 text-sm text-rose-200">{error}</p>}
