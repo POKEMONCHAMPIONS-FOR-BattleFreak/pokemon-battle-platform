@@ -71,12 +71,7 @@ const typeChart:Record<string,Record<string,number>>={
  fairy:{fire:.5,fighting:2,poison:.5,dragon:2,dark:2,steel:.5}
 };
 function effectiveness(moveType:string,def:Form){return [def.type_1,def.type_2].filter(Boolean).reduce((v,t)=>v*(typeChart[moveType]?.[t!]??1),1);}
-function resolveAbilitySlug(value:string) {
- const found=catalog.abilities.find(a=>a.slug===value||a.name_zh_tw===value||a.name_en===value);
- if(found)return found.slug;
- const aliases:Record<string,string>={'葉綠素':'chlorophyll','悠游自如':'swift-swim','撥沙':'sand-rush','撥雪':'slush-rush','輕裝':'unburden','飛毛腿':'quick-feet','衝浪之尾':'surge-surfer'};
- return aliases[value]||value.toLowerCase();
-}
+function resolveAbilitySlug(value:string) { const aliases:Record<string,string>={'葉綠素':'chlorophyll','chlorophyll':'chlorophyll','悠游自如':'swift-swim','swift-swim':'swift-swim','撥沙':'sand-rush','sand-rush':'sand-rush','撥雪':'slush-rush','slush-rush':'slush-rush','輕裝':'unburden','unburden':'unburden','飛毛腿':'quick-feet','quick-feet':'quick-feet','衝浪之尾':'surge-surfer','surge-surfer':'surge-surfer'}; const key=value.trim().toLowerCase(); if(aliases[value.trim()])return aliases[value.trim()]; if(aliases[key])return aliases[key]; const found=catalog.abilities.find(a=>a.slug===value||a.name_zh_tw===value||a.name_en===value); const zh=found?.name_zh_tw?.trim(); const en=found?.name_en?.trim().toLowerCase(); return aliases[zh||'']||aliases[en||'']||found?.slug||key; }
 function calcSpeed(side:Side,weather:string,terrain:string,tailwind:boolean) {
  const f=getForm(side),base=statsFor(side).spe,ability=resolveAbilitySlug(side.ability); let mult=1; const effects:string[]=[];
  if(side.item==='choice-scarf'){mult*=1.5;effects.push('講究圍巾：速度 ×1.5');}
