@@ -167,7 +167,9 @@ export function validateTeam(data: TeamData) {
     for (const move of p.moves.filter(Boolean)) {
       if (!catalogMoveSlugs.has(move) || !moveSet.has(move)) errors.push(p.species+' 的招式 '+move+' 不在該形態的寶冠軍招式表。');
     }
-    const allowedAbilities = p.species === 'greninja' ? ['battle-bond'] : (form?.ability_slugs || []);
+    const heldMegaStone = championsCatalog.mega_stones.find(m=>m.item_slug===p.item && m.species_name_en===p.species);
+    const effectiveForm = heldMegaStone ? (championsCatalog.forms.find(f=>f.source_slug===heldMegaStone.mega_form_slug) || form) : form;
+    const allowedAbilities = p.species === 'greninja' ? ['battle-bond'] : (effectiveForm?.ability_slugs || []);
     if (!catalogAbilitySlugs.has(p.ability) || !allowedAbilities.includes(p.ability)) errors.push(p.species+' 的特性不符合 M-D 規則。');
     if (p.item && !catalogItemSlugs.has(p.item)) errors.push(p.species+' 的持有道具不在 M-D 道具表。');
     if (p.item && championsCatalog.mega_stones.some(m=>m.item_slug===p.item) && !championsCatalog.mega_stones.some(m=>m.species_name_en===p.species && m.item_slug===p.item)) errors.push(p.species+' 不能攜帶這顆 Mega Stone。');
