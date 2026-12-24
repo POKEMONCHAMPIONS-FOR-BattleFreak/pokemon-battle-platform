@@ -198,8 +198,8 @@ export function Pokedex({ mode = 'database' }: { mode?: 'database' | 'recruit' }
           </div>
           <div className="flex flex-wrap gap-2"><input value={formSearch} onChange={e=>setFormSearch(e.target.value)} placeholder="搜尋寶可夢…" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-xs"/><button type="button" onClick={()=>{setSelectedTypes([]);setSelectedAbilities([]);setSelectedMoves([]);setSelectedMoveTypes([]);setAbilitySearch('');setMoveSearch('');setFormSearch('');setActiveCriteria(['type','ability','move']);}} className="rounded-lg border border-white/15 px-3 py-2 text-xs">清除條件</button></div>
           <div className="text-xs text-slate-500">特性：符合任一項；招式：必須全部學會；不同條件類別同時成立。</div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{filteredRoster.slice(0,12).map(form=><div key={form.source_slug} className="flex items-center gap-2 rounded-lg border border-white/10 bg-slate-900/80 p-2"><img src={form.sprite_url} alt="" className="h-12 w-12 object-contain"/><div className="min-w-0"><p className="truncate text-xs font-semibold">{form.form_name_zh_tw}</p><p className="text-[10px] text-slate-500">{[form.type_1,form.type_2].filter(Boolean).map(t=>String(t)).join(' / ')}</p></div></div>)}</div>
-          {filteredRoster.length>12 && <p className="text-right text-[10px] text-slate-500">顯示前 12 隻；共 {filteredRoster.length} 隻符合</p>}
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{filteredRoster.map(form=><div key={form.source_slug} className="flex items-center gap-2 rounded-lg border border-white/10 bg-slate-900/80 p-2"><img src={form.sprite_url} alt="" className="h-12 w-12 object-contain"/><div className="min-w-0"><p className="truncate text-xs font-semibold">{form.form_name_zh_tw}</p><p className="text-[10px] text-slate-500">{[form.type_1,form.type_2].filter(Boolean).map(t=>String(t)).join(' / ')}</p></div></div>)}</div>
+          <p className="text-right text-[10px] text-slate-500">已顯示全部 {filteredRoster.length} 隻符合條件的寶可夢</p>
         </div>}
       </section>}
 
