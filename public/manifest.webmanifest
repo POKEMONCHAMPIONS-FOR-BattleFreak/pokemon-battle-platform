@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "Pokémon Champions 對戰平台",
+  "short_name": "寶冠對戰",
+  "description": "寶可夢冠軍雙打對戰、隊伍管理與賽事平台。",
+  "lang": "zh-Hant",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#101827",
+  "theme_color": "#101827",
+  "icons": [
+    {
+      "src": "/pwa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
