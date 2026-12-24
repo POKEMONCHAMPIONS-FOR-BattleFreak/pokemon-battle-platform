@@ -12,9 +12,9 @@
   "theme_color": "#101827",
   "icons": [
     {
-      "src": "/pwa-icon.svg?v=2",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/pwa-icon.jpg?v=3",
+      "sizes": "256x256",
+      "type": "image/jpeg",
       "purpose": "any"
     }
   ]
