@@ -62,6 +62,12 @@ export function Pokedex({ mode = 'database' }: { mode?: 'database' | 'recruit' }
     () => catalog.forms.filter((form) => form.team_selectable),
     [],
   );
+  // Database search includes Mega forms as independent searchable records;
+  // the recruitment simulator intentionally remains limited to team_selectable forms.
+  const databaseRoster = useMemo(
+    () => catalog.forms.filter((form) => form.team_selectable || form.source_slug.startsWith('mega-')),
+    [],
+  );
   const [history, setHistory] = useState<RecruitRecord[]>(readHistory);
   const [permanentlyRecruited, setPermanentlyRecruited] = useState<string[]>(readRecruited);
   const [currentId, setCurrentId] = useState<string | null>(null);
@@ -84,7 +90,7 @@ export function Pokedex({ mode = 'database' }: { mode?: 'database' | 'recruit' }
   const currentRecord = history.find((record) => record.id === currentId) ?? null;
   const filteredRoster = useMemo(() => {
     const q=formSearch.trim().toLowerCase();
-    return roster.filter(form => {
+    return databaseRoster.filter(form => {
       const learnset=catalog.learnsets?.[(form as CatalogForm & { base_slug?: string }).base_slug || form.source_slug] || [];
       if(activeCriteria.includes('type') && selectedTypes.length && !selectedTypes.some(type => [form.type_1,form.type_2].filter(Boolean).map(toTypeZh).includes(type))) return false;
       if(activeCriteria.includes('ability') && selectedAbilities.length && !selectedAbilities.some(slug => form.ability_slugs.includes(slug))) return false;
@@ -92,7 +98,7 @@ export function Pokedex({ mode = 'database' }: { mode?: 'database' | 'recruit' }
       if(q && ![form.form_name_zh_tw,form.species_name_zh_tw,form.species_name_en,form.source_slug,String(form.national_dex)].join(' ').toLowerCase().includes(q)) return false;
       return true;
     }).sort((a,b)=>a.national_dex-b.national_dex);
-  },[roster,activeCriteria,selectedTypes,selectedAbilities,selectedMoves,formSearch]);
+  },[databaseRoster,activeCriteria,selectedTypes,selectedAbilities,selectedMoves,formSearch]);
   const visibleAbilities = catalog.abilities.filter(a => !abilitySearch.trim() || (a.name_zh_tw+' '+a.name_en+' '+a.slug).toLowerCase().includes(abilitySearch.trim().toLowerCase()));
   const visibleMoves = catalog.moves.filter(m => (!selectedMoveTypes.length || selectedMoveTypes.includes(getMoveType(m))) && (!moveSearch.trim() || (m.name_zh_tw+' '+m.name_en+' '+m.slug).toLowerCase().includes(moveSearch.trim().toLowerCase())));
   const currentLineup = currentRecord
@@ -184,7 +190,7 @@ export function Pokedex({ mode = 'database' }: { mode?: 'database' | 'recruit' }
       {mode === 'database' && <section className="overflow-hidden rounded-2xl border border-white/10 bg-slate-950/70">
         <button type="button" onClick={() => setFiltersOpen(v=>!v)} className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2 px-4 py-3 text-left">
           <span className="flex items-center gap-2 font-bold"><SlidersHorizontal size={17} className="text-cyan-300"/> 寶可夢條件篩選</span>
-          <span className="text-xs text-slate-400">{filteredRoster.length} / {roster.length} 隻符合 · {filtersOpen?'收合':'展開'}</span>
+          <span className="text-xs text-slate-400">{filteredRoster.length} / {databaseRoster.length} 隻符合 · {filtersOpen?'收合':'展開'}</span>
         </button>
         {filtersOpen && <div className="space-y-3 border-t border-white/10 p-3">
           <div className="flex flex-wrap gap-1.5">{([{id:'type',label:'屬性'},{id:'ability',label:'特性'},{id:'move',label:'招式'}] as const).map(item=><button key={item.id} type="button" onClick={()=>setActiveCriteria(old=>old.includes(item.id)?(old.length>1?old.filter(x=>x!==item.id):old):old.length<3?[...old,item.id]:old)} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${activeCriteria.includes(item.id)?'border-cyan-300 bg-cyan-300 text-slate-950':'border-white/10 bg-slate-900 text-slate-300'}`}>{item.label}</button>)}</div>
@@ -195,7 +201,7 @@ export function Pokedex({ mode = 'database' }: { mode?: 'database' | 'recruit' }
           </div>
           <div className="flex flex-wrap gap-2"><input value={formSearch} onChange={e=>setFormSearch(e.target.value)} placeholder="搜尋寶可夢…" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-xs"/><button type="button" onClick={()=>{setSelectedTypes([]);setSelectedAbilities([]);setSelectedMoves([]);setSelectedMoveTypes([]);setAbilitySearch('');setMoveSearch('');setFormSearch('');setActiveCriteria(['type','ability','move']);}} className="rounded-lg border border-white/15 px-3 py-2 text-xs">清除條件</button></div>
           <div className="text-xs text-slate-500">特性：符合任一項；招式：必須全部學會；不同條件類別同時成立。</div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{filteredRoster.map(form=><div key={form.source_slug} className="flex items-center gap-2 rounded-lg border border-white/10 bg-slate-900/80 p-2"><img src={form.sprite_url} alt="" className="h-12 w-12 object-contain"/><div className="min-w-0"><p className="truncate text-xs font-semibold">{form.form_name_zh_tw}</p><p className="text-[10px] text-slate-500">{[form.type_1,form.type_2].filter(Boolean).map(t=>String(t)).join(' / ')}</p></div></div>)}</div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{filteredRoster.map(form=><div key={form.source_slug} className="flex items-center gap-2 rounded-lg border border-white/10 bg-slate-900/80 p-2"><img src={form.sprite_url} alt="" className="h-12 w-12 object-contain"/><div className="min-w-0"><p className="truncate text-xs font-semibold">{form.form_name_zh_tw}</p><p className="text-[10px] text-slate-500">{[form.type_1,form.type_2].filter(Boolean).map(t=>String(t)).join(' / ')}{form.source_slug.startsWith('mega-')?' · 超級進化':''}</p></div></div>)}</div>
           <p className="text-right text-[10px] text-slate-500">已顯示全部 {filteredRoster.length} 隻符合條件的寶可夢</p>
         </div>}
       </section>}
