@@ -3,6 +3,7 @@ import { Plus, Save, Trash2, Upload } from 'lucide-react';
 import { useAuth } from '../components/AuthProvider';
 import { emptyPokemonSet, explainDbError, getDb, loadTeams, saveTeam, validateTeam, type PokemonSet, type StatPointKey, type TeamData } from '../lib/db';
 import { parseShowdownTeam } from '../lib/showdown';
+import { TeraTypeIcon } from '../components/TeraTypeIcon';
 import rawCatalog from '../data/champions-md-catalog.json';
 
 type TeamItem = Awaited<ReturnType<typeof loadTeams>>[number];
@@ -215,7 +216,7 @@ export function Teams() {
    <div className="mt-5 border-t border-white/10 pt-4"><h3 className="text-sm font-bold text-cyan-200">隊伍成員 · {filled}/6</h3>   <div className="mt-4 grid grid-cols-2 gap-2">
     {sets.map((p,i)=>{const form=catalog.forms.find(f=>f.source_slug===p.form);const mega=catalog.mega_stones.find(m=>m.item_slug===p.item&&m.species_name_en===p.species);const displayForm=mega?(catalog.forms.find(f=>f.source_slug===mega.mega_form_slug)||form):form;return <button key={i} onClick={()=>setActiveSlot(i)} className={'flex min-w-0 items-center gap-2 rounded-xl border px-2 py-2 text-left '+(activeSlot===i?'border-[#a83e3c] bg-[#f3e8df]':'border-[#d8d0bd] bg-white hover:border-[#a83e3c]')}>
      {form?<img src={(displayForm||form).sprite_url} alt="" className="h-10 w-10 shrink-0 object-contain"/>:<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#f1eee5] text-xl text-[#b7b1a5]">＋</span>}
-     <span className="min-w-0 flex-1"><span className="block text-[10px] text-[#928b7e]">位置 {i+1}</span><strong className="block truncate text-xs text-[#292d34]">{displayForm?.form_name_zh_tw||'空欄'}</strong>{form&&<span className="mt-1 flex flex-wrap gap-1">{[(displayForm||form).type_1,(displayForm||form).type_2].filter(Boolean).map(t=><span key={t} className="rounded-full px-1.5 py-0.5 text-[9px] text-white" style={{background:typeColors[t||'']||'#777'}}>{typeLabel(t||'')}</span>)}</span>}</span>
+     <span className="min-w-0 flex-1"><span className="block text-[10px] text-[#928b7e]">位置 {i+1}</span><strong className="block truncate text-xs text-[#292d34]">{displayForm?.form_name_zh_tw||'空欄'}</strong>{form&&<span className="mt-1 flex flex-wrap gap-1">{[(displayForm||form).type_1,(displayForm||form).type_2].filter(Boolean).map(t=><span key={t} className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-1.5 py-0.5 text-[9px] text-white"><TeraTypeIcon type={t||''} size={14}/>{typeLabel(t||'')}</span>)}</span>}</span>
     </button>})}
    </div></div>
   </aside>
@@ -255,7 +256,7 @@ export function Teams() {
       <div className="sm:col-span-2">
        <span className="text-sm font-semibold text-[#5e5a52]">寶可夢選擇 · M-D 合法名單</span>
        <button type="button" onClick={()=>{setPokemonQuery('');setSelectedTypes([]);setShowPokemonPicker(true);}} className="mt-1.5 flex w-full items-center gap-3 rounded-xl border border-[#d8d0bd] bg-white p-3 text-left hover:border-[#a83e3c]">
-        {activeForm?<><img src={(battleForm||activeForm).sprite_url} alt="" className="h-16 w-16 object-contain"/><span className="min-w-0 flex-1"><strong className="block text-base text-[#292d34]">{(battleForm||activeForm).form_name_zh_tw}</strong><span className="text-xs text-[#817b70]">No. {String(activeForm.national_dex).padStart(3,'0')} · {activeForm.species_name_en}{isMegaActive?' · Mega':''}</span><span className="mt-1 flex gap-1">{[(battleForm||activeForm).type_1,(battleForm||activeForm).type_2].filter(Boolean).map(t=><span key={t} className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-white" style={{background:typeColors[t||'']||'#777'}}>{typeLabel(t||'')}</span>)}</span></span></>:<span className="flex-1 text-sm text-[#817b70]">搜尋寶可夢、依屬性篩選，或直接選擇形態…</span>}
+        {activeForm?<><img src={(battleForm||activeForm).sprite_url} alt="" className="h-16 w-16 object-contain"/><span className="min-w-0 flex-1"><strong className="block text-base text-[#292d34]">{(battleForm||activeForm).form_name_zh_tw}</strong><span className="text-xs text-[#817b70]">No. {String(activeForm.national_dex).padStart(3,'0')} · {activeForm.species_name_en}{isMegaActive?' · Mega':''}</span><span className="mt-1 flex gap-1">{[(battleForm||activeForm).type_1,(battleForm||activeForm).type_2].filter(Boolean).map(t=><span key={t} className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-white"><TeraTypeIcon type={t||''} size={16}/>{typeLabel(t||'')}</span>)}</span></span></>:<span className="flex-1 text-sm text-[#817b70]">搜尋寶可夢、依屬性篩選，或直接選擇形態…</span>}
         <span className="rounded-lg bg-[#a83e3c] px-3 py-2 text-xs font-bold text-white">選擇</span>
        </button>
       </div>
