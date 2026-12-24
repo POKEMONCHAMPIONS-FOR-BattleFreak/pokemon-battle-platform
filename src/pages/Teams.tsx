@@ -329,7 +329,7 @@ export function Teams() {
    </section>
   </div>}
   {showPokemonPicker&&<div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#07101f]/80 p-3 backdrop-blur-sm" onMouseDown={e=>{if(e.target===e.currentTarget)setShowPokemonPicker(false);}}>
-   <section className="pokemon-picker flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-cyan-300/25 bg-[#0b1730] text-white shadow-2xl">
+   <section className="pokemon-picker flex h-[85vh] max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-cyan-300/25 bg-[#0b1730] text-white shadow-2xl">
     <header className="flex items-center justify-between border-b border-[#ded7c8] px-4 py-3"><div><p className="text-[10px] font-bold tracking-[.2em] text-[#a83e3c]">POKÉMON SELECTOR / REGULATION M-D</p><h3 className="text-lg font-black">選擇寶可夢</h3></div><button onClick={()=>setShowPokemonPicker(false)} className="rounded-lg px-3 py-2 text-sm text-[#665f54] hover:bg-[#ebe5d8]">關閉 ✕</button></header>
     <div className="space-y-3 border-b border-[#ded7c8] p-4">
      <input autoFocus value={pokemonQuery} onChange={e=>setPokemonQuery(e.target.value)} placeholder="搜尋中文名稱、英文名稱、圖鑑編號或形態…" className="w-full rounded-xl border border-[#d8d0bd] bg-white px-4 py-3 text-sm outline-none focus:border-[#a83e3c]"/>
