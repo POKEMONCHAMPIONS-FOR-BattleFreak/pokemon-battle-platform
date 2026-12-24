@@ -55,11 +55,7 @@ function readHistory(): RecruitRecord[] {
     return [];
   }
 }
-const typeIcons: Record<string, string> = {
-  一般: '⚪', 火: '🔥', 水: '💧', 電: '⚡', 草: '🍃', 冰: '❄️',
-  格鬥: '🥊', 毒: '☠️', 地面: '🏜️', 飛行: '🪽', 超能力: '🔮', 蟲: '🐛',
-  岩石: '🪨', 幽靈: '👻', 龍: '🐉', 惡: '🌑', 鋼: '⚙️', 妖精: '✨',
-};
+
 
 export function Pokedex({ mode = 'database' }: { mode?: 'database' | 'recruit' }) {
   const roster = useMemo(
