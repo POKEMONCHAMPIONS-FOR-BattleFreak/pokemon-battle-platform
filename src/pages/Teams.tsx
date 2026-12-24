@@ -271,11 +271,11 @@ export function Teams() {
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold text-cyan-200">訓練點數</h3><strong className={pointTotal>66?'text-rose-300':'text-cyan-100'}>{pointTotal} / 66</strong></div>
       <p className="mt-1 text-xs text-slate-500">寶可夢冠軍制：每隻最多 66 點，每項能力最多 32 點。沒有 IV、EV 或太晶欄位。</p>
       <div className="mt-4 space-y-3">
-       <div className="grid grid-cols-[42px_34px_minmax(0,1fr)_44px_48px] items-center gap-2 px-1 text-[10px] font-semibold text-slate-500"><span>能力</span><span>種族</span><span>訓練點數</span><span className="text-center">SP</span><span className="text-right">實數</span></div>
-       {stats.map(s=><div key={s.key} className="grid grid-cols-[42px_34px_minmax(0,1fr)_44px_48px] items-center gap-2">
+       <div className="grid grid-cols-[38px_30px_minmax(0,1fr)_58px_52px] items-center gap-2 px-1 text-[10px] font-semibold text-slate-500"><span>能力</span><span>種族</span><span>訓練點數</span><span className="text-center">SP</span><span className="text-right">實數</span></div>
+       {stats.map(s=><div key={s.key} className="grid grid-cols-[38px_30px_minmax(0,1fr)_58px_52px] items-center gap-2">
         <span className="text-xs font-bold text-slate-300">{s.label}</span><strong className="text-xs tabular-nums text-amber-200">{battleForm?.base_stats[s.key]??'—'}</strong>
         <input aria-label={s.label+' 訓練點數'} type="range" min="0" max="32" step="1" value={active.statPoints[s.key]} onChange={e=>updateStat(s.key,Number(e.target.value))} className="champions-range" style={{'--range-fill':(active.statPoints[s.key]/32*100)+'%'} as React.CSSProperties}/>
-        <input type="number" min="0" max="32" aria-label={s.label+' SP'} value={active.statPoints[s.key]} onChange={e=>updateStat(s.key,Number(e.target.value))} className="w-full rounded-lg border border-white/15 bg-slate-900 px-1 py-1.5 text-center text-sm text-white"/>
+        <input type="number" min="0" max="32" aria-label={s.label+' SP'} value={active.statPoints[s.key]} onChange={e=>updateStat(s.key,Number(e.target.value))} className="box-border min-w-0 w-full rounded-lg border border-white/15 bg-slate-900 px-2 py-1.5 text-center text-sm tabular-nums text-white [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"/>
         <strong className="text-right text-sm tabular-nums text-cyan-200">{actualStat(s.key)}</strong>
        </div>)}
       </div>
