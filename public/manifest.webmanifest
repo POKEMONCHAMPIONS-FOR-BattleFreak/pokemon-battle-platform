@@ -12,13 +12,7 @@
   "theme_color": "#101827",
   "icons": [
     {
-      "src": "/pwa-icon.svg?v=4",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
-    },
-    {
-      "src": "/pwa-icon.jpg?v=4",
+      "src": "/pwa-icon.jpg",
       "sizes": "256x256",
       "type": "image/jpeg",
       "purpose": "any"
