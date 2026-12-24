@@ -83,7 +83,7 @@ function calcSpeed(side:Side,weather:string,tailwind:boolean) {
  const value=Math.floor(base*mult);
  return {value,base,mult,form:f};
 }
-function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,terrain:string,screen:string,helping:boolean,critical:boolean,friendGuard:boolean) {
+function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,terrain:string,screen:string,helping:boolean,critical:boolean,friendGuard:boolean,battleFormat:'singles'|'doubles'='doubles') {
  const atkForm=getForm(attacker),defForm=getForm(defender),a=statsFor(attacker),d=statsFor(defender);
  const ability=attacker.ability, mechanic=getMoveMechanic(move), flags=mechanic.flags;
  const moveType=getEffectiveMoveType(move,ability);
@@ -129,7 +129,7 @@ function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,t
  }
  if(['filter','solid-rock','prism-armor'].includes(defender.ability)&&effectiveness(moveType,defForm)>1)modifier*=.75;
  if(['multiscale','shadow-shield'].includes(defender.ability)&&defender.hp>=100)modifier*=.5;
- if(friendGuard)modifier*=.75;
+ if(friendGuard&&battleFormat==='doubles')modifier*=.75;
  if(ability==='sand-force'&&weather==='sand'&&['rock','ground','steel'].includes(moveType))modifier*=1.3;
  if(ability==='adaptability'&&[atkForm.type_1,atkForm.type_2].includes(moveType))modifier*=2/1.5;
  if(ability==='neuroforce'&&effectiveness(moveType,defForm)>1)modifier*=1.25;
@@ -156,8 +156,8 @@ function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,t
  if(item==='griseous-orb'&&attacker.form.includes('giratina')&&['ghost','dragon'].includes(moveType||''))modifier*=1.2;
  const resistanceBerryTypes:Record<string,string>={ 'occa-berry':'fire','passho-berry':'water','wacan-berry':'electric','rindo-berry':'grass','yache-berry':'ice','chople-berry':'fighting','kebia-berry':'poison','shuca-berry':'ground','coba-berry':'flying','payapa-berry':'psychic','tanga-berry':'bug','charti-berry':'rock','kasib-berry':'ghost','haban-berry':'dragon','colbur-berry':'dark','babiri-berry':'steel','roseli-berry':'fairy','chilan-berry':'normal'};
  if(resistanceBerryTypes[defender.item]===moveType&&effectiveness(moveType||'normal',defForm)>1)modifier*=.5;
- if(screen!=='none'&&!critical)modifier*=screen==='reflect'&&physical?.5:screen==='light'&&!physical?.5:screen==='aurora'?.5:1;
- if(helping)modifier*=1.5;
+ if(screen!=='none'&&!critical){const screenModifier=battleFormat==='doubles'?2/3:.5;modifier*=screen==='reflect'&&physical?screenModifier:screen==='light'&&!physical?screenModifier:screen==='aurora'?screenModifier:1;}
+ if(helping&&battleFormat==='doubles')modifier*=1.5;
  if(critical)modifier*=1.5;
  const stab=[atkForm.type_1,atkForm.type_2].includes(moveType||'')?1.5:1;
  const effect=effectiveness(moveType||'normal',defForm);
@@ -221,6 +221,7 @@ function SidePanel({title,side,setSide,mode,damageResults}:{title:string;side:Si
 export function BattleTools({mode='speed'}:{mode?:'speed'|'damage'}){
  const tab=mode;
  const [left,setLeft]=useState<Side>(emptySide),[right,setRight]=useState<Side>(()=>({...emptySide(),form:roster[1]?.source_slug||roster[0]?.source_slug||''}));
+ const [battleFormat,setBattleFormat]=useState<'singles'|'doubles'>('doubles');
  const [weather,setWeather]=useState('none'),[terrain,setTerrain]=useState('none'),[tailwind,setTailwind]=useState(false),[trickRoom,setTrickRoom]=useState(false);
  const [battleFormat,setBattleFormat]=useState<'singles'|'doubles'>('doubles');
  const [leftScreen,setLeftScreen]=useState('none');const [rightScreen,setRightScreen]=useState('none');const [leftHelping,setLeftHelping]=useState(false);const [rightHelping,setRightHelping]=useState(false);const [leftCritical,setLeftCritical]=useState(false);const [rightCritical,setRightCritical]=useState(false);const [leftFriendGuard,setLeftFriendGuard]=useState(false);const [rightFriendGuard,setRightFriendGuard]=useState(false);const [query,setQuery]=useState('');
@@ -234,6 +235,7 @@ export function BattleTools({mode='speed'}:{mode?:'speed'|'damage'}){
  return <div className="space-y-5">
   <header><p className="text-xs font-bold tracking-[.2em] text-cyan-300">BATTLE ANALYSIS</p><h1 className="mt-2 text-3xl font-black">{tab==='speed'?'速度線':'傷害計算器'}</h1><p className="mt-2 text-sm text-slate-400">使用 M-D 圖鑑資料進行即時計算；不會寫入資料庫。</p></header>
 
+  {tab==='damage'&&<section className="rounded-2xl border border-cyan-300/20 bg-slate-950/85 p-4"><Field label="對戰形式"><Select value={battleFormat} onChange={v=>setBattleFormat(v as 'singles'|'doubles')}><option value="singles">單打</option><option value="doubles">雙打</option></Select></Field><p className="mt-2 text-xs text-slate-400">{battleFormat==='doubles'?'雙打模式：可套用幫助與友情防守；減傷壁採雙打倍率。':'單打模式：不套用幫助與友情防守；減傷壁採單打倍率。'}</p></section>}
   {tab==='speed'?<SidePanel title="速度線設定" side={left} setSide={setLeft} mode="speed"/>:<div className="grid gap-4 xl:grid-cols-2"><SidePanel title="我方" side={left} setSide={setLeft} mode="damage" damageResults={left.moves.map(slug=>{const m=catalog.moves.find(x=>x.slug===slug);return m?calculateDamage(left,right,m,weather,terrain,rightScreen,battleFormat==='doubles'&&leftHelping,leftCritical,battleFormat==='doubles'&&rightFriendGuard):null;})}/><SidePanel title="對方" side={right} setSide={setRight} mode="damage" damageResults={right.moves.map(slug=>{const m=catalog.moves.find(x=>x.slug===slug);return m?calculateDamage(right,left,m,weather,terrain,leftScreen,battleFormat==='doubles'&&rightHelping,rightCritical,battleFormat==='doubles'&&leftFriendGuard):null;})}/></div>}
   <section className="rounded-2xl border border-white/15 bg-slate-950/85 p-4">
    {tab==='damage'&&<Field label="對戰形式"><Select value={battleFormat} onChange={v=>setBattleFormat(v as 'singles'|'doubles')}><option value="singles">單打</option><option value="doubles">雙打</option></Select></Field>}
