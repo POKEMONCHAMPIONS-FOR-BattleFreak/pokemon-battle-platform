@@ -40,7 +40,7 @@ const variants = [
   ].map(([label,id])=>['alcremie',`alcremie-${id}`,`霜奶仙（${label}）`,id]),
   ['squawkabilly-green-plumage','squawkabilly-blue-plumage','怒鸚哥（藍羽毛）',10260],
   ['squawkabilly-green-plumage','squawkabilly-white-plumage','怒鸚哥（白羽毛）',10262],
-  ['sinistcha','sinistcha-masterpiece','來悲粗茶（傑作）',10233],
+  ['sinistcha','sinistcha-masterpiece','來悲粗茶（傑作）',1013],
 ];
 for (const [base,slug,label,sprite] of variants) clone(base,slug,label,sprite);
 
