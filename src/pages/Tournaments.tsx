@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CalendarDays, ChevronLeft, ClipboardCheck, Flag, Plus, RefreshCw, Swords, Trophy, Users } from 'lucide-react';
 import { useAuth } from '../components/AuthProvider';
-import { createNextRound, createTournament, explainDbError, getDb, loadRulesets, loadTeams, loadTournamentBundle, loadTournaments, registerForTournament, reportMatchResult, resolveMatchReport, type TeamData, type TournamentRecord } from '../lib/db';
+import { createNextRound, createTournament, explainDbError, getDb, loadRulesets, loadTeams, loadTournamentBundle, loadTournaments, registerForTournament, reportMatchResult, resolveMatchReport, validateTeam, type TeamData, type TournamentRecord } from '../lib/db';
 
 type Detail = Awaited<ReturnType<typeof loadTournamentBundle>>;
 type Round = {id:string;round_number:number;status:string;stage_id:string};
@@ -103,7 +103,16 @@ export function Tournaments() {
   const entryById=new Map(bundle?.entries.map(e=>[e.id,e])||[]);
   const myEntry=bundle?.entries.find(e=>e.user_id===user?.id);
   const isOrganizer=!!(bundle&&user&&bundle.tournament.organizer_id===user.id);
-  const myTeams=teams.flatMap(x=>x.latest?[{teamName:x.team.name,version:x.latest}]:[]);
+  const myTeams=teams.flatMap(x=>x.latest?[{
+    teamName:x.team.name,
+    version:x.latest,
+    validationErrors:[
+      ...validateTeam(x.latest.team_data),
+      ...(x.latest.team_data.pokemon.filter(p=>p.species.trim()).length!==6?['報名隊伍必須填滿六個寶可夢欄位。']:[]),
+    ],
+  }]:[]);
+  const validMyTeams=myTeams.filter(x=>x.validationErrors.length===0);
+  const invalidMyTeams=myTeams.filter(x=>x.validationErrors.length>0);
   const currentRoundCount=rounds.length;
 
   async function handleCreate() {
@@ -282,7 +291,9 @@ export function Tournaments() {
       {error&&<p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-200">{error}</p>}
       {notice&&<p role="status" className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm text-emerald-200">{notice}</p>}
 
-      {!myEntry&&user&&tournament.status==='registration'&&<section className="rounded-2xl border border-cyan-300/20 bg-slate-900 p-5"><h2 className="font-bold">參加這場賽事</h2><p className="mt-1 text-sm text-slate-400">選擇一支已保存且填滿六隻寶可夢的隊伍，報名時會保存隊伍快照。</p><div className="mt-3 flex flex-wrap gap-2"><select value={teamVersionId} onChange={e=>setTeamVersionId(e.target.value)} className="min-w-64 rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-sm text-white"><option value="">選擇隊伍</option>{myTeams.map(x=><option key={x.version.id} value={x.version.id}>{x.teamName} · v{x.version.version}</option>)}</select><button onClick={handleRegister} disabled={busy||!teamVersionId} className="rounded-lg bg-cyan-300 px-4 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-50">確認報名</button></div></section>}
+      {!myEntry&&user&&tournament.status==='registration'&&<section className="rounded-2xl border border-cyan-300/20 bg-slate-900 p-5"><h2 className="font-bold">參加這場賽事</h2><p className="mt-1 text-sm text-slate-400">選擇一支已保存且填滿六隻寶可夢的隊伍，報名時會保存隊伍快照。</p><div className="mt-3 flex flex-wrap gap-2"><select value={teamVersionId} onChange={e=>setTeamVersionId(e.target.value)} className="min-w-64 rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-sm text-white"><option value="">選擇通過 M-D 檢查的隊伍</option>{validMyTeams.map(x=><option key={x.version.id} value={x.version.id}>{x.teamName} · v{x.version.version}</option>)}</select><button onClick={handleRegister} disabled={busy||!teamVersionId||!validMyTeams.some(x=>x.version.id===teamVersionId)} className="rounded-lg bg-cyan-300 px-4 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-50">確認報名</button></div>
+        {validMyTeams.length===0&&<p className="mt-3 text-sm text-amber-200">目前沒有通過本機 M-D 隊伍檢查的最新版本。請先修正下方隊伍問題，另存新版本後再報名。</p>}
+        {invalidMyTeams.length>0&&<div className="mt-3 space-y-2"><p className="text-xs font-semibold text-slate-400">未列入可報名選單的隊伍（含原因）</p>{invalidMyTeams.map(x=><div key={x.version.id} className="rounded-lg border border-amber-300/15 bg-amber-300/5 p-3 text-xs"><p className="font-semibold text-amber-100">{x.teamName} · v{x.version.version}</p><ul className="mt-1 list-disc space-y-1 pl-4 text-slate-400">{x.validationErrors.map((message,index)=><li key={index}>{message}</li>)}</ul></div>)}</div>}</section>}
 
       {bundle.stages.map((stage:Record<string,unknown>)=>{
         const stageRounds=rounds.filter(r=>r.stage_id===stage.id);
