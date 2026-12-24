@@ -73,16 +73,20 @@ const typeChart:Record<string,Record<string,number>>={
 function effectiveness(moveType:string,def:Form){return [def.type_1,def.type_2].filter(Boolean).reduce((v,t)=>v*(typeChart[moveType]?.[t!]??1),1);}
 function resolveAbilitySlug(value:string) { const aliases:Record<string,string>={'葉綠素':'chlorophyll','chlorophyll':'chlorophyll','悠游自如':'swift-swim','swift-swim':'swift-swim','撥沙':'sand-rush','sand-rush':'sand-rush','撥雪':'slush-rush','slush-rush':'slush-rush','輕裝':'unburden','unburden':'unburden','飛毛腿':'quick-feet','quick-feet':'quick-feet','衝浪之尾':'surge-surfer','surge-surfer':'surge-surfer'}; const key=value.trim().toLowerCase(); if(aliases[value.trim()])return aliases[value.trim()]; if(aliases[key])return aliases[key]; const found=catalog.abilities.find(a=>a.slug===value||a.name_zh_tw===value||a.name_en===value); const zh=found?.name_zh_tw?.trim(); const en=found?.name_en?.trim().toLowerCase(); return aliases[zh||'']||aliases[en||'']||found?.slug||key; }
 function calcSpeed(side:Side,weather:string,terrain:string,tailwind:boolean) {
- const f=getForm(side),base=statsFor(side).spe,ability=resolveAbilitySlug(side.ability); let mult=1; const effects:string[]=[];
+ const f=getForm(side),base=statsFor(side).spe;
+ const abilityEntry=catalog.abilities.find(a=>a.slug===side.ability);
+ const abilityText=[side.ability,abilityEntry?.slug,abilityEntry?.name_zh_tw,abilityEntry?.name_en].filter(Boolean).join(' ').toLowerCase().replace(/[\s_-]/g,'');
+ const has=(...names:string[])=>names.some(name=>abilityText.includes(name.toLowerCase().replace(/[\s_-]/g,'')));
+ let mult=1; const effects:string[]=[];
  if(side.item==='choice-scarf'){mult*=1.5;effects.push('講究圍巾：速度 ×1.5');}
  if(tailwind){mult*=2;effects.push('順風：速度 ×2');}
- if(weather==='sun'&&ability==='chlorophyll'){mult*=2;effects.push('葉綠素（晴天）：速度 ×2');}
- if(weather==='rain'&&ability==='swift-swim'){mult*=2;effects.push('悠游自如（雨天）：速度 ×2');}
- if(weather==='sand'&&ability==='sand-rush'){mult*=2;effects.push('撥沙（沙暴）：速度 ×2');}
- if(weather==='snow'&&ability==='slush-rush'){mult*=2;effects.push('撥雪（雪天）：速度 ×2');}
- if(terrain==='electric'&&ability==='surge-surfer'){mult*=2;effects.push('衝浪之尾（電氣場地）：速度 ×2');}
- if(ability==='unburden'&&!side.item){mult*=2;effects.push('輕裝（道具已消耗／無持有物）：速度 ×2');}
- if(ability==='quick-feet'&&side.status!=='normal'){mult*=1.5;effects.push('飛毛腿（異常狀態）：速度 ×1.5');}
+ if(weather==='sun'&&has('chlorophyll','chlorophyl','葉綠素')){mult*=2;effects.push('葉綠素（晴天）：速度 ×2');}
+ if(weather==='rain'&&has('swift-swim','悠游自如','悠遊自如')){mult*=2;effects.push('悠游自如（雨天）：速度 ×2');}
+ if(weather==='sand'&&has('sand-rush','撥沙','拨沙')){mult*=2;effects.push('撥沙（沙暴）：速度 ×2');}
+ if(weather==='snow'&&has('slush-rush','撥雪','拨雪')){mult*=2;effects.push('撥雪（雪天）：速度 ×2');}
+ if(terrain==='electric'&&has('surge-surfer','衝浪之尾')){mult*=2;effects.push('衝浪之尾（電氣場地）：速度 ×2');}
+ if(has('unburden','輕裝')&&!side.item){mult*=2;effects.push('輕裝（道具已消耗／無持有物）：速度 ×2');}
+ if(has('quick-feet','飛毛腿')&&side.status!=='normal'){mult*=1.5;effects.push('飛毛腿（異常狀態）：速度 ×1.5');}
  else if(side.status==='paralysis'){mult*=.5;effects.push('麻痺：速度 ×0.5');}
  const stage=side.boost.spe||0; const stageMult=stage>=0?(2+stage)/2:2/(2-stage);
  if(stage!==0){mult*=stageMult;effects.push('速度階級 '+(stage>0?'+':'')+stage+'：×'+stageMult.toFixed(2));}
