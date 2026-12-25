@@ -254,7 +254,7 @@ export function Teams() {
   let found=0;
   const similarity=(a:string,b:string)=>{
    const y=normalizeOcr(b);
-   const candidates=a.split(/\\n|\\r/).map(normalizeOcr).filter(Boolean);
+   const candidates=a.split(/\n|\r/).map(normalizeOcr).filter(Boolean);
    if(!y||!candidates.length)return 0;
    return Math.max(...candidates.map(x=>{
     if(x===y)return 1;
