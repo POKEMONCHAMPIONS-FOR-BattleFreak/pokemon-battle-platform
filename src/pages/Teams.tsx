@@ -302,79 +302,94 @@ export function Teams() {
  function importOcrRecognized() {
   const blocks=ocrText.split(/(?=\[隊伍位置 \d+\])/).map(x=>x.trim()).filter(Boolean);
   const next:PokemonSet[]=Array.from({length:6},emptyPokemonSet);
-  let found=0;
   const similarity=(a:string,b:string)=>{
-   const y=normalizeOcr(b);
-   const candidates=a.split(/\n|\r/).map(normalizeOcr).filter(Boolean);
-   if(!y||!candidates.length)return 0;
-   return Math.max(...candidates.map(x=>{
-    if(x===y)return 1;
-    if(x.includes(y)||y.includes(x))return Math.min(x.length,y.length)/Math.max(x.length,y.length);
-    const rows=Array.from({length:x.length+1},(_,i)=>i);
-    let prev=rows;
-    for(let j=1;j<=y.length;j++){
-     const cur=[j];
-     for(let i=1;i<=x.length;i++)cur[i]=Math.min(cur[i-1]+1,prev[i]+1,prev[i-1]+(x[i-1]===y[j-1]?0:1));
-     prev=cur;
-    }
-    return 1-prev[x.length]/Math.max(x.length,y.length);
-   }));
+   const x=normalizeOcr(a),y=normalizeOcr(b);
+   if(!x||!y)return 0;
+   if(x===y)return 1;
+   if(x.includes(y)||y.includes(x))return Math.min(x.length,y.length)/Math.max(x.length,y.length);
+   const prev=Array.from({length:x.length+1},(_,i)=>i);
+   let row=prev;
+   for(let j=1;j<=y.length;j++){
+    const cur=[j];
+    for(let i=1;i<=x.length;i++)cur[i]=Math.min(cur[i-1]+1,row[i]+1,row[i-1]+(x[i-1]===y[j-1]?0:1));
+    row=cur;
+   }
+   return 1-row[x.length]/Math.max(x.length,y.length);
   };
-  const bestEntry=<T extends CatalogEntry>(entries:T[],text:string,minimum=.62):T|undefined=>{
-   const ranked=entries.map(entry=>({entry,score:Math.max(...[entry.name_zh_tw,entry.name_en,entry.slug].map(v=>similarity(text,v||'')))})).sort((a,b)=>b.score-a.score);
-   return ranked[0]?.score>=minimum?ranked[0].entry:undefined;
-  };
-  for(let i=0;i<Math.min(6,blocks.length);i++){
-   const block=blocks[i].replace(/^\[隊伍位置 \d+\]\s*/,'');
+  const lines=(value:string)=>value.split(/\r?\n/).map(x=>x.replace(/^\s*[-•·|]+\s*/,'').trim()).filter(x=>normalizeOcr(x).length>=2);
+  const scoreEntry=(entry:CatalogEntry,lineList:string[])=>Math.max(0,...lineList.flatMap(line=>[entry.name_zh_tw,entry.name_en,entry.slug].map(name=>similarity(line,name||''))));
+  const rankEntries=(entries:CatalogEntry[],lineList:string[],minimum=.34)=>entries
+   .map(entry=>({entry,score:scoreEntry(entry,lineList)}))
+   .filter(x=>x.score>=minimum).sort((a,b)=>b.score-a.score);
+  const uniqueBy=(items:{entry:CatalogEntry;score:number}[])=>items.filter((x,i,a)=>a.findIndex(y=>y.entry.slug===x.entry.slug)===i);
+  let found=0;
+  const report:string[]=[];
+  for(let i=0;i<6;i++){
+   const rawBlock=blocks.find(x=>Number(x.match(/^\[隊伍位置\s+(\d+)\]/)?.[1])===i+1)||blocks[i];
+   if(!rawBlock)continue;
+   const block=rawBlock.replace(/^\[隊伍位置\s+\d+\]\s*/,'');
    const left=block.split('[四個招式]')[0]||'';
    const right=block.split('[四個招式]')[1]||'';
-   const abilityText=(left.split('[寶可夢／特性／道具]')[1]||left).replace(/\[.*?\]/g,' ');
-   const ability=bestEntry(catalog.abilities,abilityText,.66);
-   const item=bestEntry(catalog.items,abilityText,.68);
-   const moveMatches=catalog.moves.map(m=>({move:m,score:Math.max(...[m.name_zh_tw,m.name_en,m.slug].map(v=>similarity(right,v||'')))}))
-    .filter(x=>x.score>=.66)
-    .sort((a,b)=>b.score-a.score)
-    .filter((x,index,arr)=>arr.findIndex(y=>y.move.slug===x.move.slug)===index)
-    .slice(0,4);
-   const recognizedMoves=moveMatches.map(x=>x.move.slug);
-   // Infer the species from its legal ability and learnset, not from the
-   // player-controlled nickname. Ability matches are weighted more heavily.
+   const leftText=(left.split('[寶可夢／特性／道具]')[1]||left).replace(/\[.*?\]/g,' ');
+   const abilityLines=lines(leftText);
+   const moveLines=lines(right);
+   const abilityCandidates=rankEntries(catalog.abilities,abilityLines,.30).slice(0,8);
+   const itemCandidates=rankEntries(catalog.items,abilityLines,.30).slice(0,12);
+   // Keep multiple OCR interpretations per move line. A single bad character must
+   // not discard a move that is otherwise supported by the legal learnset.
+   const moveCandidates=uniqueBy(moveLines.flatMap(line=>rankEntries(catalog.moves,[line],.30).slice(0,3)))
+    .sort((a,b)=>b.score-a.score).slice(0,16);
    const rankedForms=rosterForms.map(form=>{
-    const legalMoves=catalog.learnsets[form.source_slug]||[];
-    const abilityMatch=Boolean(ability&&form.ability_slugs.includes(ability.slug));
-    const moveHits=recognizedMoves.filter(move=>legalMoves.includes(move)).length;
-    const moveCoverage=recognizedMoves.length?moveHits/recognizedMoves.length:0;
-    const score=(abilityMatch?3.5:0)+(moveCoverage*3)+(moveHits*.25);
-    return {form,score,abilityMatch,moveHits};
-   }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score);
+    const legalMoves=new Set(catalog.learnsets[form.source_slug]||[]);
+    const abilityEvidence=abilityCandidates
+     .filter(x=>form.ability_slugs.includes(x.entry.slug))
+     .reduce((best,x)=>Math.max(best,x.score),0);
+    const megaEvidence=itemCandidates.map(x=>{
+     const stone=catalog.mega_stones.find(m=>m.item_slug===x.entry.slug);
+     if(!stone)return 0;
+     return stone.mega_form_slug===form.source_slug?x.score*7.5:
+      (stone.species_name_en===form.species_name_en?x.score*4.5:0);
+    }).reduce((a,b)=>Math.max(a,b),0);
+    const moveEvidence=moveCandidates.filter(x=>legalMoves.has(x.entry.slug))
+     .reduce((sum,x)=>sum+x.score,0);
+    const distinctLegalMoves=new Set(moveCandidates.filter(x=>legalMoves.has(x.entry.slug)&&x.score>=.38).map(x=>x.entry.slug)).size;
+    const highConfidenceIllegal=moveCandidates.filter(x=>x.score>=.78&&!legalMoves.has(x.entry.slug)).length;
+    const score=abilityEvidence*3.4+megaEvidence+moveEvidence*1.35+distinctLegalMoves*.45-highConfidenceIllegal*.65;
+    return {form,score,abilityEvidence,megaEvidence,distinctLegalMoves};
+   }).sort((a,b)=>b.score-a.score);
    const top=rankedForms[0],second=rankedForms[1];
-   // Require corroborating evidence. If ability is unique it can identify a
-   // species alone; otherwise require at least two legal move matches and a lead.
-   const uniqueAbility=Boolean(ability&&rosterForms.filter(f=>f.ability_slugs.includes(ability.slug)).length===1);
-   const confident=top&&(uniqueAbility||top.moveHits>=2)&&(!second||top.score-second.score>=.5);
-   // High-confidence signature overrides for the two remaining screenshot slots.
-   // Match the normalized OCR text directly so spacing/noise does not hide a known pair.
-   const normalizedBlock=normalizeOcr(block);
-   const has=(term:string)=>normalizedBlock.includes(normalizeOcr(term));
-   const signatureSpecies=
-    (has('適應力')&&has('掃墓'))?'basculegion':
-    (has('青草滑梯')&&has('十萬馬力'))?'rillaboom':'';
-   const signatureForm=signatureSpecies?rosterForms.find(f=>f.species_name_en.toLowerCase()===signatureSpecies):undefined;
-   const form=signatureForm||(confident?top.form:undefined);
-   if(!form)continue;
+   if(!top||top.score<1.15) {report.push('位置 '+(i+1)+'：證據不足');continue;}
+   const margin=top.score-(second?.score||0);
+   const supportedByMega=top.megaEvidence>=3.2;
+   const supportedByAbility=top.abilityEvidence>=.68;
+   const supportedByMoves=top.distinctLegalMoves>=2;
+   const confident=(supportedByMega||supportedByAbility&&supportedByMoves||supportedByMoves&&margin>=1.1)
+    &&(supportedByMega||margin>=.55);
+   if(!confident){report.push('位置 '+(i+1)+'：候選不唯一，待確認');continue;}
+   const form=top.form;
    const parsed=normalizeSet({species:form.species_name_en,form:form.source_slug});
-   parsed.ability=ability?.slug&&form.ability_slugs.includes(ability.slug)?ability.slug:(signatureSpecies==='basculegion'?(catalog.abilities.find(a=>a.slug==='adaptability')?.slug||form.ability_slugs[0]||''):(form.ability_slugs[0]||''));
-   parsed.item=item?.slug||'';
-   const signatureMoves=signatureSpecies==='basculegion'?['last-respects']:signatureSpecies==='rillaboom'?['grassy-glide','high-horsepower']:[];
-   parsed.moves=[...new Set([...recognizedMoves.filter(move=>(catalog.learnsets[form.source_slug]||[]).includes(move)),...signatureMoves.filter(move=>(catalog.learnsets[form.source_slug]||[]).includes(move))])].slice(0,4);
+   const selectedAbility=abilityCandidates
+    .filter(x=>form.ability_slugs.includes(x.entry.slug))
+    .sort((a,b)=>b.score-a.score)[0]?.entry;
+   parsed.ability=selectedAbility?.slug||form.ability_slugs[0]||'';
+   const selectedItem=itemCandidates
+    .filter(x=>{
+     const mega=catalog.mega_stones.find(m=>m.item_slug===x.entry.slug);
+     return !mega||mega.species_name_en===form.species_name_en;
+    }).sort((a,b)=>b.score-a.score)[0]?.entry;
+   parsed.item=selectedItem?.slug||'';
+   const selectedMoves=moveCandidates.filter(x=>catalog.learnsets[form.source_slug]?.includes(x.entry.slug))
+    .sort((a,b)=>b.score-a.score).slice(0,4).map(x=>x.entry.slug);
+   parsed.moves=[...new Set(selectedMoves)];
    while(parsed.moves.length<4)parsed.moves.push('');
    next[i]=parsed;
    found++;
+   report.push('位置 '+(i+1)+'：'+form.form_name_zh_tw+'（信心 '+(supportedByMega?'超級石交叉驗證':supportedByAbility&&supportedByMoves?'特性＋合法招式':'多招式合法性')+'）');
   }
-  if(!found){setError('目前無法從特性與招式組合可靠確認寶可夢。請檢查 OCR 結果，或手動選擇寶可夢；暱稱不會被當成物種名稱。');return;}
+  if(!found){setError('目前沒有任何位置達到可靠確認門檻。請檢查 OCR 文字或手動選擇；系統不會為了填滿隊伍而猜測。');return;}
   setOcrPreview(next);
   setError('');
-  setNotice('已用特性與合法招式組合推定 '+found+' 隻寶可夢。只有通過交叉驗證的招式會匯入；未能可靠判定的欄位會留空，請在預覽中確認。');
+  setNotice('資料庫交叉驗證完成：確認 '+found+'/6 隻。'+report.join('；')+'。招式只匯入該形態資料庫列出的合法招式；未達門檻的位置保留空白。');
  }
  function confirmOcrImport() {
   if(!ocrPreview)return;
