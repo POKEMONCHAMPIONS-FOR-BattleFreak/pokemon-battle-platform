@@ -203,7 +203,7 @@ export function Teams() {
   try{
    bitmap=await createImageBitmap(imageFile);
    worker=await createWorker('eng+chi_tra',1,{logger:m=>{if(m.status==='recognizing text')setOcrProgress(Math.round(((ocrCardIndex.current+(m.progress||0))/6)*100));}});
-   await worker.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});
+   await worker.setParameters({tessedit_pageseg_mode: 'SINGLE_BLOCK',preserve_interword_spaces:'1'});
    // Champions team ability screen: six cards arranged in two columns by three rows.
    const regions=[
     {x:.175,y:.215,w:.32,h:.145},{x:.505,y:.215,w:.32,h:.145},
