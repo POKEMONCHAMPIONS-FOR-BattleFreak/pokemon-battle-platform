@@ -32,10 +32,6 @@ const stats:{key:StatPointKey;label:string}[]=[
 ];
 const normalize=(s:string)=>s.toLocaleLowerCase().replace(/[^a-z0-9]/g,'');
 const normalizeOcr=(s:string)=>s.toLocaleLowerCase().replace(/[\s\p{P}\p{S}_]+/gu,'');
-function findOcrEntry<T extends CatalogEntry>(entries:T[],text:string):T|undefined {
- const haystack=normalizeOcr(text);
- return [...entries].filter(x=>[x.name_zh_tw,x.name_en,x.slug].some(v=>{const key=normalizeOcr(v||'');return key.length>=2&&haystack.includes(key);})).sort((a,b)=>Math.max(b.name_zh_tw.length,b.name_en.length)-Math.max(a.name_zh_tw.length,a.name_en.length))[0];
-}
 function findSlug(entries:CatalogEntry[],value:string) {
  const n=normalize(value);
  return entries.find(x=>normalize(x.slug)===n||normalize(x.name_en)===n||normalize(x.name_zh_tw)===n)?.slug||'';
