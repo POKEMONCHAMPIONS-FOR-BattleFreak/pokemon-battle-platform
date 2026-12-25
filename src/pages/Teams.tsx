@@ -204,11 +204,12 @@ export function Teams() {
    bitmap=await createImageBitmap(imageFile);
    worker=await createWorker('eng+chi_tra',1,{logger:m=>{if(m.status==='recognizing text')setOcrProgress(Math.round(((ocrCardIndex.current+(m.progress||0))/6)*100));}});
 
-   // Champions team ability screen: six cards arranged in two columns by three rows.
+   // Champions full-team ability screen calibrated against the supplied 1536x694 sample.
+   // Normalized card bounds preserve the layout across screenshot resolutions.
    const regions=[
-    {x:.175,y:.215,w:.32,h:.145},{x:.505,y:.215,w:.32,h:.145},
-    {x:.175,y:.375,w:.32,h:.145},{x:.505,y:.375,w:.32,h:.145},
-    {x:.175,y:.535,w:.32,h:.145},{x:.505,y:.535,w:.32,h:.145},
+    {x:.17,y:.265,w:.33,h:.19},{x:.503,y:.265,w:.33,h:.19},
+    {x:.17,y:.466,w:.33,h:.19},{x:.503,y:.466,w:.33,h:.19},
+    {x:.17,y:.668,w:.33,h:.19},{x:.503,y:.668,w:.33,h:.19},
    ];
    const blocks:string[]=[];
    for(let i=0;i<regions.length;i++){
@@ -235,7 +236,7 @@ export function Teams() {
     setOcrProgress(Math.round(((i+1)/6)*100));
    }
    setOcrText(blocks.join('\n\n'));
-   setNotice('六個隊伍欄位已分別完成本機 OCR。已套用 4 倍放大、灰階閾值及文字分割設定；請檢查各位置文字。此裁切版型適用於 Champions 的雙欄三列能力畫面。');
+   setNotice('六個完整隊伍欄位已完成本機 OCR。已依 Champions 完整隊伍截圖校準六格裁切位置，並套用 4 倍放大與文字對比處理；請檢查各位置文字。');
   }catch(e){setError(e instanceof Error?e.message:'圖片辨識失敗，請改用較清晰的截圖。');}
   finally{if(worker)await worker.terminate();bitmap?.close();setOcrBusy(false);}
  }
