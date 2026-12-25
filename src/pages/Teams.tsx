@@ -371,7 +371,14 @@ export function Teams() {
    const supportedByMega=top.megaEvidence>=3.2;
    const supportedByAbility=top.abilityEvidence>=.68;
    const supportedByMoves=top.distinctLegalMoves>=2;
-   const confident=supportedByMega||(supportedByAbility&&top.distinctLegalMoves>=1&&margin>=.45)||(supportedByMoves&&margin>=.65);
+   // Strong ability + at least one independently legible legal move is a
+   // high-value conjunction. Resolve uniqueness at species level so gender/
+   // cosmetic forms do not create a false ambiguity.
+   const comboSpecies=new Set(rankedForms
+    .filter(x=>x.abilityEvidence>=.68&&x.distinctLegalMoves>=1)
+    .map(x=>x.form.species_name_en));
+   const supportedByAbilityMove=supportedByAbility&&top.distinctLegalMoves>=1&&comboSpecies.size===1;
+   const confident=supportedByMega||supportedByAbilityMove||(supportedByMoves&&margin>=.65);
    if(!confident){report.push('位置 '+(i+1)+'：候選不唯一，待確認');continue;}
    const form=top.form;
    const parsed=normalizeSet({species:form.species_name_en,form:form.source_slug});
@@ -389,7 +396,7 @@ export function Teams() {
    while(parsed.moves.length<4)parsed.moves.push('');
    next[i]=parsed;
    found++;
-   report.push('位置 '+(i+1)+'：'+form.form_name_zh_tw+'（'+(supportedByMega?'超級石交叉驗證':supportedByAbility?'特性＋合法招式':'稀有合法招式組合')+'）');
+   report.push('位置 '+(i+1)+'：'+form.form_name_zh_tw+'（'+(supportedByMega?'超級石交叉驗證':supportedByAbilityMove?'特性＋招式唯一組合':supportedByAbility?'特性＋合法招式':'稀有合法招式組合')+'）');
   }
   if(!found){setError('目前沒有任何位置達到可靠確認門檻。請檢查 OCR 文字或手動選擇；系統不會為了填滿隊伍而猜測。');return;}
   setOcrPreview(next);
