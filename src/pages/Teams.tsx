@@ -228,7 +228,7 @@ export function Teams() {
      if(values[i]>=threshold){if(begin<0)begin=i;}
      else if(begin>=0){raw.push({start:begin,end:i-1});begin=-1;}
     }
-    if(begin>=0)raw.push({start:begin,end:values.length-1);
+    if(begin>=0)raw.push({start:begin,end:values.length-1});
     const merged:{start:number;end:number}[]=[];
     for(const run of raw){
      const last=merged[merged.length-1];
