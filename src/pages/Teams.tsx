@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus, Save, Trash2, Upload } from 'lucide-react';
 import { useAuth } from '../components/AuthProvider';
 import { emptyPokemonSet, explainDbError, getDb, loadTeams, saveTeam, validateTeam, type PokemonSet, type StatPointKey, type TeamData } from '../lib/db';
-import { parseShowdownTeam } from '../lib/showdown';
+import { evToStatPoints, parseShowdownTeam } from '../lib/showdown';
 import { TeraTypeIcon, teraTypeColor } from '../components/TeraTypeIcon';
 import rawCatalog from '../data/champions-md-catalog.json';
 
@@ -41,7 +41,7 @@ function normalizeSet(value:Partial<PokemonSet>):PokemonSet {
    ||catalog.forms.find(f=>normalize(f.species_name_en)===speciesKey&&normalize(f.source_slug)===speciesKey)
    ||catalog.forms.find(f=>normalize(f.species_name_en)===speciesKey);
  const legacy=value.evs||{hp:0,atk:0,def:0,spa:0,spd:0,spe:0};
- const points=value.statPoints||Object.fromEntries(stats.map(s=>[s.key,Math.min(32,Math.floor((legacy[s.key]||0)/8))])) as PokemonSet['statPoints'];
+ const points=value.statPoints||Object.fromEntries(stats.map(s=>[s.key,evToStatPoints(legacy[s.key]||0)])) as PokemonSet['statPoints'];
  const resolvedForm=speciesKey==='greninja'?(catalog.forms.find(f=>f.source_slug==='greninja-battle-bond')||speciesForm):speciesForm;
  const species=resolvedForm?.species_name_en||rawSpecies;
  const form=resolvedForm?.source_slug||'';
@@ -185,7 +185,7 @@ export function Teams() {
    const next=parsed.pokemon.map(p=>normalizeSet(p));
    while(next.length<6)next.push(emptyPokemonSet());
    setSets(next.slice(0,6));setActiveSlot(0);setShowImport(false);setImportText('');
-   setNotice('Showdown 隊伍已轉換為寶冠軍資料欄位；請確認形態、特性與招式合法性。');
+   setNotice('Showdown EV 已依 Champions 換算規則轉為 SP（4 EV = 首點，其後每 8 EV = 1 點）；請確認形態、特性與招式合法性。');
    setError('');
   }catch(e){setError(e instanceof Error?e.message:'匯入格式無法解析。');}
  }
@@ -227,7 +227,7 @@ export function Teams() {
     <button onClick={()=>setShowImport(x=>!x)} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm text-slate-300 hover:border-cyan-300"><Upload size={15}/> Showdown 匯入</button>
    </div>
    {showImport&&<div className="mt-4 rounded-xl border border-cyan-300/30 bg-slate-950 p-4">
-    <p className="mb-2 text-sm text-slate-300">貼上 Pokémon Showdown 隊伍文字。匯入時會將 EV 粗略換算成冠軍版訓練點數，固定等級 50，並忽略 IV 與太晶欄位。</p>
+    <p className="mb-2 text-sm text-slate-300">貼上 Pokémon Showdown 隊伍文字。EV 會依 Champions 等級 50 的換算規則轉為 SP：前 4 EV = 1 SP，其後每 8 EV = 1 SP（252 EV = 32 SP）。固定等級 50；IV 與太晶欄位不匯入。</p>
     <textarea value={importText} onChange={e=>setImportText(e.target.value)} rows={7} className="w-full rounded-lg border border-white/10 bg-slate-900 p-3 font-mono text-xs text-white outline-none focus:border-cyan-300"/>
     <div className="mt-2 flex justify-end gap-2"><button onClick={()=>setShowImport(false)} className="rounded-lg px-3 py-2 text-sm text-slate-400">取消</button><button onClick={handleImport} className="rounded-lg bg-cyan-300 px-4 py-2 text-sm font-semibold text-slate-950">匯入</button></div>
    </div>}
