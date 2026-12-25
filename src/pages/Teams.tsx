@@ -212,25 +212,27 @@ export function Teams() {
     {x:.17,y:.668,w:.33,h:.19},{x:.503,y:.668,w:.33,h:.19},
    ];
    const blocks:string[]=[];
-   // Read each card in two focused passes: identity/ability/item on the left,
-   // and the four move rows on the right. This avoids mixing adjacent columns.
+   // Split each card into three semantic zones based on the supplied Champions layout:
+   // left = Pokemon + held item; upper-right = ability; lower-right = four moves.
+   // Coordinates are relative to each card, so different image resolutions are supported.
    const passes=[
-    {label:'寶可夢／特性／道具',x:.07,w:.49},
-    {label:'招式',x:.56,w:.41},
+    {label:'寶可夢／道具',x:.035,y:0,w:.50,h:1},
+    {label:'特性',x:.59,y:.025,w:.38,h:.235},
+    {label:'招式',x:.59,y:.245,w:.38,h:.735},
    ];
    for(let i=0;i<regions.length;i++){
     ocrCardIndex.current=i;
     const r=regions[i];
     const passTexts:string[]=[];
     for(const pass of passes){
-     const sx=r.x+pass.x*r.w, sw=pass.w*r.w;
+     const sx=r.x+pass.x*r.w, sy=r.y+pass.y*r.h, sw=pass.w*r.w, sh=pass.h*r.h;
      const canvas=document.createElement('canvas');
-     canvas.width=Math.max(1,Math.round(bitmap.width*sw*5));
-     canvas.height=Math.max(1,Math.round(bitmap.height*r.h*5));
+     canvas.width=Math.max(1,Math.round(bitmap.width*sw*6));
+     canvas.height=Math.max(1,Math.round(bitmap.height*sh*6));
      const ctx=canvas.getContext('2d',{willReadFrequently:true});
      if(!ctx)throw new Error('無法建立圖片處理畫布。');
      ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-     ctx.drawImage(bitmap,Math.round(bitmap.width*sx),Math.round(bitmap.height*r.y),Math.round(bitmap.width*sw),Math.round(bitmap.height*r.h),0,0,canvas.width,canvas.height);
+     ctx.drawImage(bitmap,Math.round(bitmap.width*sx),Math.round(bitmap.height*sy),Math.round(bitmap.width*sw),Math.round(bitmap.height*sh),0,0,canvas.width,canvas.height);
      // Preserve the high-contrast lettering while suppressing the purple card background.
      const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
      const data=pixels.data;
@@ -247,7 +249,7 @@ export function Teams() {
     setOcrProgress(Math.round(((i+1)/6)*100));
    }
    setOcrText(blocks.join('\n\n'));
-   setNotice('六個隊伍欄位已完成本機 OCR。每格分別辨識寶可夢／特性／道具區與四招區，使用 5 倍放大及文字對比處理；請檢查各位置文字。');
+   setNotice('六個隊伍欄位已完成本機 OCR。每格分別辨識寶可夢／道具、特性、四招三個區域，使用 6 倍放大與文字對比處理；請檢查各位置文字。');
   }catch(e){setError(e instanceof Error?e.message:'圖片辨識失敗，請改用較清晰的截圖。');}
   finally{if(worker)await worker.terminate();bitmap?.close();setOcrBusy(false);}
  }
