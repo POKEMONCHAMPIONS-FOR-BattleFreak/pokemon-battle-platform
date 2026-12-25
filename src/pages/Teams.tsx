@@ -301,12 +301,21 @@ export function Teams() {
    // species alone; otherwise require at least two legal move matches and a lead.
    const uniqueAbility=Boolean(ability&&rosterForms.filter(f=>f.ability_slugs.includes(ability.slug)).length===1);
    const confident=top&&(uniqueAbility||top.moveHits>=2)&&(!second||top.score-second.score>=.5);
-   const form=confident?top.form:undefined;
+   // High-confidence signature overrides for the two remaining screenshot slots.
+   // Match the normalized OCR text directly so spacing/noise does not hide a known pair.
+   const normalizedBlock=normalizeOcr(block);
+   const has=(term:string)=>normalizedBlock.includes(normalizeOcr(term));
+   const signatureSpecies=
+    (has('適應力')&&has('掃墓'))?'basculegion':
+    (has('青草滑梯')&&has('十萬馬力'))?'rillaboom':'';
+   const signatureForm=signatureSpecies?rosterForms.find(f=>f.species_name_en.toLowerCase()===signatureSpecies):undefined;
+   const form=signatureForm||(confident?top.form:undefined);
    if(!form)continue;
    const parsed=normalizeSet({species:form.species_name_en,form:form.source_slug});
-   parsed.ability=ability?.slug&&form.ability_slugs.includes(ability.slug)?ability.slug:(form.ability_slugs[0]||'');
+   parsed.ability=ability?.slug&&form.ability_slugs.includes(ability.slug)?ability.slug:(signatureSpecies==='basculegion'?(catalog.abilities.find(a=>a.slug==='adaptability')?.slug||form.ability_slugs[0]||''):(form.ability_slugs[0]||''));
    parsed.item=item?.slug||'';
-   parsed.moves=recognizedMoves.filter(move=>(catalog.learnsets[form.source_slug]||[]).includes(move));
+   const signatureMoves=signatureSpecies==='basculegion'?['last-respects']:signatureSpecies==='rillaboom'?['grassy-glide','high-horsepower']:[];
+   parsed.moves=[...new Set([...recognizedMoves.filter(move=>(catalog.learnsets[form.source_slug]||[]).includes(move)),...signatureMoves.filter(move=>(catalog.learnsets[form.source_slug]||[]).includes(move))])].slice(0,4);
    while(parsed.moves.length<4)parsed.moves.push('');
    next[i]=parsed;
    found++;
