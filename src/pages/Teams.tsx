@@ -257,18 +257,21 @@ export function Teams() {
   const next:PokemonSet[]=Array.from({length:6},emptyPokemonSet);
   let found=0;
   const similarity=(a:string,b:string)=>{
-   const x=normalizeOcr(a),y=normalizeOcr(b);
-   if(!x||!y)return 0;
-   if(x===y)return 1;
-   if(x.includes(y)||y.includes(x))return Math.min(x.length,y.length)/Math.max(x.length,y.length);
-   const rows=Array.from({length:x.length+1},(_,i)=>i);
-   let prev=rows;
-   for(let j=1;j<=y.length;j++){
-    const cur=[j];
-    for(let i=1;i<=x.length;i++)cur[i]=Math.min(cur[i-1]+1,prev[i]+1,prev[i-1]+(x[i-1]===y[j-1]?0:1));
-    prev=cur;
-   }
-   return 1-prev[x.length]/Math.max(x.length,y.length);
+   const y=normalizeOcr(b);
+   const candidates=a.split(/\\n|\\r/).map(normalizeOcr).filter(Boolean);
+   if(!y||!candidates.length)return 0;
+   return Math.max(...candidates.map(x=>{
+    if(x===y)return 1;
+    if(x.includes(y)||y.includes(x))return Math.min(x.length,y.length)/Math.max(x.length,y.length);
+    const rows=Array.from({length:x.length+1},(_,i)=>i);
+    let prev=rows;
+    for(let j=1;j<=y.length;j++){
+     const cur=[j];
+     for(let i=1;i<=x.length;i++)cur[i]=Math.min(cur[i-1]+1,prev[i]+1,prev[i-1]+(x[i-1]===y[j-1]?0:1));
+     prev=cur;
+    }
+    return 1-prev[x.length]/Math.max(x.length,y.length);
+   }));
   };
   const bestEntry=<T extends CatalogEntry>(entries:T[],text:string,minimum=.62):T|undefined=>{
    const ranked=entries.map(entry=>({entry,score:Math.max(...[entry.name_zh_tw,entry.name_en,entry.slug].map(v=>similarity(text,v||'')))})).sort((a,b)=>b.score-a.score);
