@@ -23,12 +23,19 @@ function findForm(value:string):Form|undefined {
     || catalog.forms.find(f=>candidates.includes(normalize(f.species_name_en)))
     || catalog.forms.find(f=>candidates.includes(normalize(f.form_name_zh_tw)));
 }
+// Champions stat points reproduce level-50 stat gains: the first 4 EVs
+// grant 1 SP, then each additional 8 EVs grants another SP.
+// Examples: 4 EV = 1 SP, 12 EV = 2 SP, 252 EV = 32 SP.
+export function evToStatPoints(evs:number):number {
+  if(!Number.isFinite(evs)||evs<=0)return 0;
+  return Math.min(32,Math.floor((Math.floor(evs)+4)/8));
+}
 function parseStatLine(line:string,target:PokemonSet['statPoints']) {
   for(const segment of line.split('/')) {
     const match=segment.trim().match(/^(\d+)\s+(HP|Atk|Def|SpA|SpD|Spe)$/i);
     if(!match)continue;
     const key=statNames[match[2].toLowerCase()];
-    if(key) target[key]=Math.min(32,Math.floor(Number(match[1])/8));
+    if(key) target[key]=evToStatPoints(Number(match[1]));
   }
 }
 function parseBlock(block:string):PokemonSet {
