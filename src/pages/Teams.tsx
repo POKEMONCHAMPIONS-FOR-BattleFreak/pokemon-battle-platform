@@ -212,31 +212,42 @@ export function Teams() {
     {x:.17,y:.668,w:.33,h:.19},{x:.503,y:.668,w:.33,h:.19},
    ];
    const blocks:string[]=[];
+   // Read each card in two focused passes: identity/ability/item on the left,
+   // and the four move rows on the right. This avoids mixing adjacent columns.
+   const passes=[
+    {label:'寶可夢／特性／道具',x:.07,w:.49},
+    {label:'招式',x:.56,w:.41},
+   ];
    for(let i=0;i<regions.length;i++){
     ocrCardIndex.current=i;
     const r=regions[i];
-    const canvas=document.createElement('canvas');
-    canvas.width=Math.max(1,Math.round(bitmap.width*r.w*4));
-    canvas.height=Math.max(1,Math.round(bitmap.height*r.h*4));
-    const ctx=canvas.getContext('2d',{willReadFrequently:true});
-    if(!ctx)throw new Error('無法建立圖片處理畫布。');
-    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-    ctx.drawImage(bitmap,Math.round(bitmap.width*r.x),Math.round(bitmap.height*r.y),Math.round(bitmap.width*r.w),Math.round(bitmap.height*r.h),0,0,canvas.width,canvas.height);
-    // Remove the purple gradient and glow: white UI lettering becomes dark ink on a clean white field.
-    const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
-    const data=pixels.data;
-    for(let p=0;p<data.length;p+=4){
-     const luminance=.299*data[p]+.587*data[p+1]+.114*data[p+2];
-     const ink=luminance>178?0:255;
-     data[p]=ink;data[p+1]=ink;data[p+2]=ink;data[p+3]=255;
+    const passTexts:string[]=[];
+    for(const pass of passes){
+     const sx=r.x+pass.x*r.w, sw=pass.w*r.w;
+     const canvas=document.createElement('canvas');
+     canvas.width=Math.max(1,Math.round(bitmap.width*sw*5));
+     canvas.height=Math.max(1,Math.round(bitmap.height*r.h*5));
+     const ctx=canvas.getContext('2d',{willReadFrequently:true});
+     if(!ctx)throw new Error('無法建立圖片處理畫布。');
+     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+     ctx.drawImage(bitmap,Math.round(bitmap.width*sx),Math.round(bitmap.height*r.y),Math.round(bitmap.width*sw),Math.round(bitmap.height*r.h),0,0,canvas.width,canvas.height);
+     // Preserve the high-contrast lettering while suppressing the purple card background.
+     const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
+     const data=pixels.data;
+     for(let p=0;p<data.length;p+=4){
+      const luminance=.299*data[p]+.587*data[p+1]+.114*data[p+2];
+      const ink=luminance>178?0:255;
+      data[p]=ink;data[p+1]=ink;data[p+2]=ink;data[p+3]=255;
+     }
+     ctx.putImageData(pixels,0,0);
+     const result=await worker.recognize(canvas);
+     passTexts.push('['+pass.label+']\\n'+result.data.text.trim());
     }
-    ctx.putImageData(pixels,0,0);
-    const result=await worker.recognize(canvas);
-    blocks.push('[隊伍位置 '+(i+1)+']\n'+result.data.text.trim());
+    blocks.push('[隊伍位置 '+(i+1)+']\\n'+passTexts.join('\\n'));
     setOcrProgress(Math.round(((i+1)/6)*100));
    }
    setOcrText(blocks.join('\n\n'));
-   setNotice('六個完整隊伍欄位已完成本機 OCR。已依 Champions 完整隊伍截圖校準六格裁切位置，並套用 4 倍放大與文字對比處理；請檢查各位置文字。');
+   setNotice('六個隊伍欄位已完成本機 OCR。每格分別辨識寶可夢／特性／道具區與四招區，使用 5 倍放大及文字對比處理；請檢查各位置文字。');
   }catch(e){setError(e instanceof Error?e.message:'圖片辨識失敗，請改用較清晰的截圖。');}
   finally{if(worker)await worker.terminate();bitmap?.close();setOcrBusy(false);}
  }
