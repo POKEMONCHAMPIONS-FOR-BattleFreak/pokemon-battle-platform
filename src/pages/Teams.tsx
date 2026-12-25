@@ -256,32 +256,66 @@ export function Teams() {
   const blocks=ocrText.split(/(?=\[隊伍位置 \d+\])/).map(x=>x.trim()).filter(Boolean);
   const next:PokemonSet[]=Array.from({length:6},emptyPokemonSet);
   let found=0;
+  const similarity=(a:string,b:string)=>{
+   const x=normalizeOcr(a),y=normalizeOcr(b);
+   if(!x||!y)return 0;
+   if(x===y)return 1;
+   if(x.includes(y)||y.includes(x))return Math.min(x.length,y.length)/Math.max(x.length,y.length);
+   const rows=Array.from({length:x.length+1},(_,i)=>i);
+   let prev=rows;
+   for(let j=1;j<=y.length;j++){
+    const cur=[j];
+    for(let i=1;i<=x.length;i++)cur[i]=Math.min(cur[i-1]+1,prev[i]+1,prev[i-1]+(x[i-1]===y[j-1]?0:1));
+    prev=cur;
+   }
+   return 1-prev[x.length]/Math.max(x.length,y.length);
+  };
+  const bestEntry=<T extends CatalogEntry>(entries:T[],text:string,minimum=.62):T|undefined=>{
+   const ranked=entries.map(entry=>({entry,score:Math.max(...[entry.name_zh_tw,entry.name_en,entry.slug].map(v=>similarity(text,v||'')))})).sort((a,b)=>b.score-a.score);
+   return ranked[0]?.score>=minimum?ranked[0].entry:undefined;
+  };
   for(let i=0;i<Math.min(6,blocks.length);i++){
    const block=blocks[i].replace(/^\[隊伍位置 \d+\]\s*/,'');
-   const normalizedBlock=normalizeOcr(block);
-   const forms=[...rosterForms].filter(f=>[f.form_name_zh_tw,f.species_name_zh_tw,f.species_name_en,f.source_slug].some(name=>{
-    const key=normalizeOcr(name||'');
-    return key.length>=2&&normalizedBlock.includes(key);
-   })).sort((a,b)=>Math.max(b.form_name_zh_tw.length,b.species_name_en.length)-Math.max(a.form_name_zh_tw.length,a.species_name_en.length));
-   const form=forms[0];
+   const left=block.split('[四個招式]')[0]||'';
+   const right=block.split('[四個招式]')[1]||'';
+   const abilityText=(left.split('[寶可夢／特性／道具]')[1]||left).replace(/\[.*?\]/g,' ');
+   const ability=bestEntry(catalog.abilities,abilityText,.66);
+   const item=bestEntry(catalog.items,abilityText,.68);
+   const moveMatches=catalog.moves.map(m=>({move:m,score:Math.max(...[m.name_zh_tw,m.name_en,m.slug].map(v=>similarity(right,v||'')))}))
+    .filter(x=>x.score>=.66)
+    .sort((a,b)=>b.score-a.score)
+    .filter((x,index,arr)=>arr.findIndex(y=>y.move.slug===x.move.slug)===index)
+    .slice(0,4);
+   const recognizedMoves=moveMatches.map(x=>x.move.slug);
+   // Infer the species from its legal ability and learnset, not from the
+   // player-controlled nickname. Ability matches are weighted more heavily.
+   const rankedForms=rosterForms.map(form=>{
+    const legalMoves=catalog.learnsets[form.source_slug]||[];
+    const abilityMatch=Boolean(ability&&form.ability_slugs.includes(ability.slug));
+    const moveHits=recognizedMoves.filter(move=>legalMoves.includes(move)).length;
+    const moveCoverage=recognizedMoves.length?moveHits/recognizedMoves.length:0;
+    const score=(abilityMatch?3.5:0)+(moveCoverage*3)+(moveHits*.25);
+    return {form,score,abilityMatch,moveHits};
+   }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score);
+   const top=rankedForms[0],second=rankedForms[1];
+   // Require corroborating evidence. If ability is unique it can identify a
+   // species alone; otherwise require at least two legal move matches and a lead.
+   const uniqueAbility=Boolean(ability&&rosterForms.filter(f=>f.ability_slugs.includes(ability.slug)).length===1);
+   const confident=top&&(uniqueAbility||top.moveHits>=2)&&(!second||top.score-second.score>=.5);
+   const form=confident?top.form:undefined;
    if(!form)continue;
-   const ability=findOcrEntry(catalog.abilities,block);
-   const item=findOcrEntry(catalog.items,block);
-   const moveMatches=catalog.moves.filter(m=>[m.name_zh_tw,m.name_en,m.slug].some(v=>{
-    const key=normalizeOcr(v||'');return key.length>=2&&normalizedBlock.includes(key);
-   })).sort((a,b)=>Math.max(b.name_zh_tw.length,b.name_en.length)-Math.max(a.name_zh_tw.length,a.name_en.length)).slice(0,4);
    const parsed=normalizeSet({species:form.species_name_en,form:form.source_slug});
-   parsed.ability=ability?.slug||'';
+   parsed.ability=ability?.slug&&form.ability_slugs.includes(ability.slug)?ability.slug:(form.ability_slugs[0]||'');
    parsed.item=item?.slug||'';
-   parsed.moves=moveMatches.map(m=>m.slug);
+   parsed.moves=recognizedMoves.filter(move=>(catalog.learnsets[form.source_slug]||[]).includes(move));
    while(parsed.moves.length<4)parsed.moves.push('');
    next[i]=parsed;
    found++;
   }
-  if(!found){setError('六個裁切區塊中都沒有找到可對應的寶可夢名稱。請檢查 OCR 文字或調整截圖版型。');return;}
+  if(!found){setError('目前無法從特性與招式組合可靠確認寶可夢。請檢查 OCR 結果，或手動選擇寶可夢；暱稱不會被當成物種名稱。');return;}
   setOcrPreview(next);
   setError('');
-  setNotice('已從 '+found+' 個區塊找到寶可夢名稱，並嘗試比對道具、特性及招式。請逐格核對，未辨識欄位會留空。');
+  setNotice('已用特性與合法招式組合推定 '+found+' 隻寶可夢。只有通過交叉驗證的招式會匯入；未能可靠判定的欄位會留空，請在預覽中確認。');
  }
  function confirmOcrImport() {
   if(!ocrPreview)return;
