@@ -200,12 +200,13 @@ export function Teams() {
    bitmap=await createImageBitmap(imageFile);
    worker=await createWorker('eng+chi_tra',1,{logger:m=>{if(m.status==='recognizing text')setOcrProgress(Math.round(((ocrCardIndex.current+(m.progress||0))/6)*100));}});
 
-   // Champions full-team ability screen calibrated against the supplied 1536x694 sample.
-   // Normalized card bounds preserve the layout across screenshot resolutions.
+   // Champions full-team ability screen. Start each crop above the card title row;
+   // the previous offsets clipped the Pokemon name on 1536x709 screenshots.
+   // Slightly taller crops include the complete card while preserving row separation.
    const regions=[
-    {x:.17,y:.265,w:.33,h:.19},{x:.503,y:.265,w:.33,h:.19},
-    {x:.17,y:.466,w:.33,h:.19},{x:.503,y:.466,w:.33,h:.19},
-    {x:.17,y:.668,w:.33,h:.19},{x:.503,y:.668,w:.33,h:.19},
+    {x:.17,y:.235,w:.33,h:.205},{x:.503,y:.235,w:.33,h:.205},
+    {x:.17,y:.435,w:.33,h:.205},{x:.503,y:.435,w:.33,h:.205},
+    {x:.17,y:.637,w:.33,h:.205},{x:.503,y:.637,w:.33,h:.205},
    ];
    const blocks:string[]=[];
    // On the Champions card, Pokemon name, ability and held item are all in
