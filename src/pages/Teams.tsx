@@ -200,14 +200,64 @@ export function Teams() {
    bitmap=await createImageBitmap(imageFile);
    worker=await createWorker('eng+chi_tra',1,{logger:m=>{if(m.status==='recognizing text')setOcrProgress(Math.round(((ocrCardIndex.current+(m.progress||0))/6)*100));}});
 
-   // Champions full-team ability screen. Start each crop above the card title row;
-   // the previous offsets clipped the Pokemon name on 1536x709 screenshots.
-   // Slightly taller crops include the complete card while preserving row separation.
-   const regions=[
-    {x:.17,y:.235,w:.33,h:.205},{x:.503,y:.235,w:.33,h:.205},
-    {x:.17,y:.435,w:.33,h:.205},{x:.503,y:.435,w:.33,h:.205},
-    {x:.17,y:.637,w:.33,h:.205},{x:.503,y:.637,w:.33,h:.205},
-   ];
+   // Detect the six purple team cards from the screenshot itself.
+   // No fixed screen coordinates: row/column occupancy is derived from purple pixels.
+   const probe=document.createElement('canvas');
+   const probeScale=Math.min(1,900/bitmap.width);
+   probe.width=Math.max(1,Math.round(bitmap.width*probeScale));
+   probe.height=Math.max(1,Math.round(bitmap.height*probeScale));
+   const probeCtx=probe.getContext('2d',{willReadFrequently:true});
+   if(!probeCtx)throw new Error('無法建立圖片定位畫布。');
+   probeCtx.drawImage(bitmap,0,0,probe.width,probe.height);
+   const image=probeCtx.getImageData(0,0,probe.width,probe.height);
+   const {data,width,height}=image;
+   const purple=(p:number)=>{
+    const r=data[p],g=data[p+1],b=data[p+2];
+    return r>55&&r<205&&g>40&&g<180&&b>85&&b<235&&b>r*1.12&&b>g*1.02;
+   };
+   const rowDensity=new Array(height).fill(0);
+   for(let y=0;y<height;y++){
+    let count=0;
+    for(let x=0;x<width;x++)if(purple((y*width+x)*4))count++;
+    rowDensity[y]=count/width;
+   }
+   const collectRuns=(values:number[],threshold:number,minGap:number,minLength:number)=>{
+    const raw:{start:number;end:number}[]=[];
+    let begin=-1;
+    for(let i=0;i<values.length;i++){
+     if(values[i]>=threshold){if(begin<0)begin=i;}
+     else if(begin>=0){raw.push({start:begin,end:i-1});begin=-1;}
+    }
+    if(begin>=0)raw.push({start:begin,end:values.length-1);
+    const merged:{start:number;end:number}[]=[];
+    for(const run of raw){
+     const last=merged[merged.length-1];
+     if(last&&run.start-last.end-1<=minGap)last.end=run.end;
+     else merged.push({...run});
+    }
+    return merged.filter(run=>run.end-run.start+1>=minLength);
+   };
+   const rowRuns=collectRuns(rowDensity,.18,Math.max(2,Math.round(height*.012)),Math.max(8,Math.round(height*.055)));
+   if(rowRuns.length!==3)throw new Error('無法從圖片顏色穩定定位三排隊伍卡片。請使用完整的隊伍能力畫面截圖。');
+   const regions:{x:number;y:number;w:number;h:number}[]=[];
+   for(const band of rowRuns){
+    const colDensity=new Array(width).fill(0);
+    const bandHeight=band.end-band.start+1;
+    for(let x=0;x<width;x++){
+     let count=0;
+     for(let y=band.start;y<=band.end;y++)if(purple((y*width+x)*4))count++;
+     colDensity[x]=count/bandHeight;
+    }
+    const colRuns=collectRuns(colDensity,.20,Math.max(2,Math.round(width*.012)),Math.max(8,Math.round(width*.08)));
+    if(colRuns.length!==2)throw new Error('無法從圖片顏色定位左右兩張隊伍卡片，請確認截圖完整且沒有遮擋。');
+    for(const col of colRuns){
+     const padX=Math.round((col.end-col.start+1)*.025);
+     const padY=Math.round((band.end-band.start+1)*.06);
+     const left=Math.max(0,col.start-padX),top=Math.max(0,band.start-padY);
+     const right=Math.min(width-1,col.end+padX),bottom=Math.min(height-1,band.end+padY);
+     regions.push({x:left/width,y:top/height,w:(right-left+1)/width,h:(bottom-top+1)/height});
+    }
+   }
    const blocks:string[]=[];
    // On the Champions card, Pokemon name, ability and held item are all in
    // the left half; all four moves are stacked in the right half.
