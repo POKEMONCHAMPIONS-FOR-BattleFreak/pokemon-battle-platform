@@ -203,6 +203,7 @@ export function Teams() {
   try{
    bitmap=await createImageBitmap(imageFile);
    worker=await createWorker('eng+chi_tra',1,{logger:m=>{if(m.status==='recognizing text')setOcrProgress(Math.round(((ocrCardIndex.current+(m.progress||0))/6)*100));}});
+   await worker.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});
    // Champions team ability screen: six cards arranged in two columns by three rows.
    const regions=[
     {x:.175,y:.215,w:.32,h:.145},{x:.505,y:.215,w:.32,h:.145},
@@ -214,18 +215,27 @@ export function Teams() {
     ocrCardIndex.current=i;
     const r=regions[i];
     const canvas=document.createElement('canvas');
-    canvas.width=Math.max(1,Math.round(bitmap.width*r.w*3));
-    canvas.height=Math.max(1,Math.round(bitmap.height*r.h*3));
-    const ctx=canvas.getContext('2d');
+    canvas.width=Math.max(1,Math.round(bitmap.width*r.w*4));
+    canvas.height=Math.max(1,Math.round(bitmap.height*r.h*4));
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
     if(!ctx)throw new Error('無法建立圖片處理畫布。');
     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
     ctx.drawImage(bitmap,Math.round(bitmap.width*r.x),Math.round(bitmap.height*r.y),Math.round(bitmap.width*r.w),Math.round(bitmap.height*r.h),0,0,canvas.width,canvas.height);
+    // Remove the purple gradient and glow: white UI lettering becomes dark ink on a clean white field.
+    const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
+    const data=pixels.data;
+    for(let p=0;p<data.length;p+=4){
+     const luminance=.299*data[p]+.587*data[p+1]+.114*data[p+2];
+     const ink=luminance>178?0:255;
+     data[p]=ink;data[p+1]=ink;data[p+2]=ink;data[p+3]=255;
+    }
+    ctx.putImageData(pixels,0,0);
     const result=await worker.recognize(canvas);
     blocks.push('[隊伍位置 '+(i+1)+']\n'+result.data.text.trim());
     setOcrProgress(Math.round(((i+1)/6)*100));
    }
    setOcrText(blocks.join('\n\n'));
-   setNotice('六個隊伍欄位已分別完成本機 OCR。請檢查各位置文字；此裁切版型適用於 Champions 的雙欄三列能力畫面。');
+   setNotice('六個隊伍欄位已分別完成本機 OCR。已套用 4 倍放大、灰階閾值及文字分割設定；請檢查各位置文字。此裁切版型適用於 Champions 的雙欄三列能力畫面。');
   }catch(e){setError(e instanceof Error?e.message:'圖片辨識失敗，請改用較清晰的截圖。');}
   finally{if(worker)await worker.terminate();bitmap?.close();setOcrBusy(false);}
  }
