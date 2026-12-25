@@ -318,10 +318,9 @@ export function Teams() {
   };
   const lines=(value:string)=>value.split(/\r?\n/).map(x=>x.replace(/^\s*[-•·|]+\s*/,'').trim()).filter(x=>normalizeOcr(x).length>=2);
   const scoreEntry=(entry:CatalogEntry,lineList:string[])=>Math.max(0,...lineList.flatMap(line=>[entry.name_zh_tw,entry.name_en,entry.slug].map(name=>similarity(line,name||''))));
-  const rankEntries=(entries:CatalogEntry[],lineList:string[],minimum=.34)=>entries
+  const rankEntries=(entries:CatalogEntry[],lineList:string[],minimum=.38)=>entries
    .map(entry=>({entry,score:scoreEntry(entry,lineList)}))
    .filter(x=>x.score>=minimum).sort((a,b)=>b.score-a.score);
-  const uniqueBy=(items:{entry:CatalogEntry;score:number}[])=>items.filter((x,i,a)=>a.findIndex(y=>y.entry.slug===x.entry.slug)===i);
   let found=0;
   const report:string[]=[];
   for(let i=0;i<6;i++){
@@ -333,16 +332,21 @@ export function Teams() {
    const leftText=(left.split('[寶可夢／特性／道具]')[1]||left).replace(/\[.*?\]/g,' ');
    const abilityLines=lines(leftText);
    const moveLines=lines(right);
-   const abilityCandidates=rankEntries(catalog.abilities,abilityLines,.30).slice(0,8);
-   const itemCandidates=rankEntries(catalog.items,abilityLines,.30).slice(0,12);
-   // Keep multiple OCR interpretations per move line. A single bad character must
-   // not discard a move that is otherwise supported by the legal learnset.
-   const moveCandidates=uniqueBy(moveLines.flatMap(line=>rankEntries(catalog.moves,[line],.30).slice(0,3)))
-    .sort((a,b)=>b.score-a.score).slice(0,16);
+   const abilityCandidates=rankEntries(catalog.abilities,abilityLines,.42).slice(0,8);
+   const itemCandidates=rankEntries(catalog.items,abilityLines,.48).slice(0,12);
+   // Score each move against its own OCR line, retaining a wider candidate set
+   // so noisy prefixes/suffixes do not crowd out the legally compatible move.
+   const moveCandidates=moveLines.flatMap(line=>rankEntries(catalog.moves,[line],.38).slice(0,8))
+    .filter((x,index,arr)=>arr.findIndex(y=>y.entry.slug===x.entry.slug)===index)
+    .sort((a,b)=>b.score-a.score).slice(0,32);
+   const moveFrequency=new Map<string,number>();
+   for(const form of rosterForms){
+    const legal=new Set(catalog.learnsets[form.source_slug]||[]);
+    for(const move of legal)moveFrequency.set(move,(moveFrequency.get(move)||0)+1);
+   }
    const rankedForms=rosterForms.map(form=>{
     const legalMoves=new Set(catalog.learnsets[form.source_slug]||[]);
-    const abilityEvidence=abilityCandidates
-     .filter(x=>form.ability_slugs.includes(x.entry.slug))
+    const abilityEvidence=abilityCandidates.filter(x=>form.ability_slugs.includes(x.entry.slug))
      .reduce((best,x)=>Math.max(best,x.score),0);
     const megaEvidence=itemCandidates.map(x=>{
      const stone=catalog.mega_stones.find(m=>m.item_slug===x.entry.slug);
@@ -350,33 +354,34 @@ export function Teams() {
      return stone.mega_form_slug===form.source_slug?x.score*7.5:
       (stone.species_name_en===form.species_name_en?x.score*4.5:0);
     }).reduce((a,b)=>Math.max(a,b),0);
-    const moveEvidence=moveCandidates.filter(x=>legalMoves.has(x.entry.slug))
-     .reduce((sum,x)=>sum+x.score,0);
-    const distinctLegalMoves=new Set(moveCandidates.filter(x=>legalMoves.has(x.entry.slug)&&x.score>=.38).map(x=>x.entry.slug)).size;
-    const highConfidenceIllegal=moveCandidates.filter(x=>x.score>=.78&&!legalMoves.has(x.entry.slug)).length;
-    const score=abilityEvidence*3.4+megaEvidence+moveEvidence*1.35+distinctLegalMoves*.45-highConfidenceIllegal*.65;
+    const legalEvidence=moveCandidates.filter(x=>legalMoves.has(x.entry.slug)&&x.score>=.43);
+    const distinctLegalMoves=new Set(legalEvidence.map(x=>x.entry.slug)).size;
+    const moveEvidence=legalEvidence.reduce((sum,x)=>{
+     const frequency=moveFrequency.get(x.entry.slug)||rosterForms.length;
+     const rarityBonus=1+Math.min(1.8,3/Math.max(1,frequency));
+     return sum+x.score*rarityBonus;
+    },0);
+    const highConfidenceIllegal=moveCandidates.filter(x=>x.score>=.86&&!legalMoves.has(x.entry.slug)).length;
+    const score=abilityEvidence*3.4+megaEvidence+moveEvidence*1.35-highConfidenceIllegal*.45;
     return {form,score,abilityEvidence,megaEvidence,distinctLegalMoves};
    }).sort((a,b)=>b.score-a.score);
    const top=rankedForms[0],second=rankedForms[1];
-   if(!top||top.score<1.15) {report.push('位置 '+(i+1)+'：證據不足');continue;}
+   if(!top||top.score<1.25){report.push('位置 '+(i+1)+'：證據不足');continue;}
    const margin=top.score-(second?.score||0);
    const supportedByMega=top.megaEvidence>=3.2;
    const supportedByAbility=top.abilityEvidence>=.68;
    const supportedByMoves=top.distinctLegalMoves>=2;
-   const confident=(supportedByMega||supportedByAbility&&supportedByMoves||supportedByMoves&&margin>=1.1)
-    &&(supportedByMega||margin>=.55);
+   const confident=supportedByMega||(supportedByAbility&&top.distinctLegalMoves>=1&&margin>=.45)||(supportedByMoves&&margin>=.65);
    if(!confident){report.push('位置 '+(i+1)+'：候選不唯一，待確認');continue;}
    const form=top.form;
    const parsed=normalizeSet({species:form.species_name_en,form:form.source_slug});
-   const selectedAbility=abilityCandidates
-    .filter(x=>form.ability_slugs.includes(x.entry.slug))
+   const selectedAbility=abilityCandidates.filter(x=>form.ability_slugs.includes(x.entry.slug))
     .sort((a,b)=>b.score-a.score)[0]?.entry;
-   parsed.ability=selectedAbility?.slug||form.ability_slugs[0]||'';
-   const selectedItem=itemCandidates
-    .filter(x=>{
-     const mega=catalog.mega_stones.find(m=>m.item_slug===x.entry.slug);
-     return !mega||mega.species_name_en===form.species_name_en;
-    }).sort((a,b)=>b.score-a.score)[0]?.entry;
+   parsed.ability=selectedAbility?.slug||'';
+   const selectedItem=itemCandidates.filter(x=>{
+    const mega=catalog.mega_stones.find(m=>m.item_slug===x.entry.slug);
+    return !mega||mega.species_name_en===form.species_name_en;
+   }).sort((a,b)=>b.score-a.score)[0]?.entry;
    parsed.item=selectedItem?.slug||'';
    const selectedMoves=moveCandidates.filter(x=>catalog.learnsets[form.source_slug]?.includes(x.entry.slug))
     .sort((a,b)=>b.score-a.score).slice(0,4).map(x=>x.entry.slug);
@@ -384,7 +389,7 @@ export function Teams() {
    while(parsed.moves.length<4)parsed.moves.push('');
    next[i]=parsed;
    found++;
-   report.push('位置 '+(i+1)+'：'+form.form_name_zh_tw+'（信心 '+(supportedByMega?'超級石交叉驗證':supportedByAbility&&supportedByMoves?'特性＋合法招式':'多招式合法性')+'）');
+   report.push('位置 '+(i+1)+'：'+form.form_name_zh_tw+'（'+(supportedByMega?'超級石交叉驗證':supportedByAbility?'特性＋合法招式':'稀有合法招式組合')+'）');
   }
   if(!found){setError('目前沒有任何位置達到可靠確認門檻。請檢查 OCR 文字或手動選擇；系統不會為了填滿隊伍而猜測。');return;}
   setOcrPreview(next);
