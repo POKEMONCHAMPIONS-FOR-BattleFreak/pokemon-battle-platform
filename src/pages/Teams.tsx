@@ -334,11 +334,11 @@ export function Teams() {
    const moveLines=lines(right);
    const abilityCandidates=rankEntries(catalog.abilities,abilityLines,.42).slice(0,8);
    const itemCandidates=rankEntries(catalog.items,abilityLines,.48).slice(0,12);
-   // Score each move against its own OCR line, retaining a wider candidate set
-   // so noisy prefixes/suffixes do not crowd out the legally compatible move.
-   const moveCandidates=moveLines.flatMap(line=>rankEntries(catalog.moves,[line],.38).slice(0,8))
-    .filter((x,index,arr)=>arr.findIndex(y=>y.entry.slug===x.entry.slug)===index)
-    .sort((a,b)=>b.score-a.score).slice(0,32);
+   // Keep candidates grouped by OCR line. Each physical move row can
+   // contribute at most one selected move, preventing one noisy row from
+   // filling several team move slots.
+   const moveCandidatesByLine=moveLines.map(line=>rankEntries(catalog.moves,[line],.34).slice(0,10));
+   const moveCandidates=moveCandidatesByLine.flat();
    const moveFrequency=new Map<string,number>();
    for(const form of rosterForms){
     const legal=new Set(catalog.learnsets[form.source_slug]||[]);
@@ -354,14 +354,17 @@ export function Teams() {
      return stone.mega_form_slug===form.source_slug?x.score*7.5:
       (stone.species_name_en===form.species_name_en?x.score*4.5:0);
     }).reduce((a,b)=>Math.max(a,b),0);
-    const legalEvidence=moveCandidates.filter(x=>legalMoves.has(x.entry.slug)&&x.score>=.43);
+    const legalEvidence=moveCandidatesByLine.map(candidates=>candidates
+     .filter(x=>legalMoves.has(x.entry.slug)&&x.score>=.38)
+     .sort((a,b)=>b.score-a.score)[0]).filter((x):x is {entry:CatalogEntry;score:number}=>Boolean(x));
     const distinctLegalMoves=new Set(legalEvidence.map(x=>x.entry.slug)).size;
     const moveEvidence=legalEvidence.reduce((sum,x)=>{
      const frequency=moveFrequency.get(x.entry.slug)||rosterForms.length;
      const rarityBonus=1+Math.min(1.8,3/Math.max(1,frequency));
      return sum+x.score*rarityBonus;
     },0);
-    const highConfidenceIllegal=moveCandidates.filter(x=>x.score>=.86&&!legalMoves.has(x.entry.slug)).length;
+    const highConfidenceIllegal=moveCandidatesByLine.filter(candidates=>
+     candidates.length>0&&candidates[0].score>=.88&&!candidates.some(x=>legalMoves.has(x.entry.slug)&&x.score>=.38)).length;
     const score=abilityEvidence*3.4+megaEvidence+moveEvidence*1.35-highConfidenceIllegal*.45;
     return {form,score,abilityEvidence,megaEvidence,distinctLegalMoves};
    }).sort((a,b)=>b.score-a.score);
@@ -390,8 +393,9 @@ export function Teams() {
     return !mega||mega.species_name_en===form.species_name_en;
    }).sort((a,b)=>b.score-a.score)[0]?.entry;
    parsed.item=selectedItem?.slug||'';
-   const selectedMoves=moveCandidates.filter(x=>catalog.learnsets[form.source_slug]?.includes(x.entry.slug))
-    .sort((a,b)=>b.score-a.score).slice(0,4).map(x=>x.entry.slug);
+   const selectedMoves=moveCandidatesByLine.map(candidates=>candidates
+    .filter(x=>catalog.learnsets[form.source_slug]?.includes(x.entry.slug)&&x.score>=.38)
+    .sort((a,b)=>b.score-a.score)[0]?.entry.slug||'').filter(Boolean).slice(0,4);
    parsed.moves=[...new Set(selectedMoves)];
    while(parsed.moves.length<4)parsed.moves.push('');
    next[i]=parsed;
