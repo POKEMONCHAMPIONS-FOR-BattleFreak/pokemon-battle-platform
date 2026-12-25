@@ -212,13 +212,12 @@ export function Teams() {
     {x:.17,y:.668,w:.33,h:.19},{x:.503,y:.668,w:.33,h:.19},
    ];
    const blocks:string[]=[];
-   // Split each card into three semantic zones based on the supplied Champions layout:
-   // left = Pokemon + held item; upper-right = ability; lower-right = four moves.
-   // Coordinates are relative to each card, so different image resolutions are supported.
+   // On the Champions card, Pokemon name, ability and held item are all in
+   // the left half; all four moves are stacked in the right half.
+   // Keep those two columns separate. Coordinates are card-relative.
    const passes=[
-    {label:'寶可夢／道具',x:.035,y:0,w:.50,h:1},
-    {label:'特性',x:.59,y:.025,w:.38,h:.235},
-    {label:'招式',x:.59,y:.245,w:.38,h:.735},
+    {label:'寶可夢／特性／道具',x:.035,y:.02,w:.55,h:.96},
+    {label:'四個招式',x:.59,y:.02,w:.38,h:.96},
    ];
    for(let i=0;i<regions.length;i++){
     ocrCardIndex.current=i;
@@ -249,7 +248,7 @@ export function Teams() {
     setOcrProgress(Math.round(((i+1)/6)*100));
    }
    setOcrText(blocks.join('\n\n'));
-   setNotice('六個隊伍欄位已完成本機 OCR。每格分別辨識寶可夢／道具、特性、四招三個區域，使用 6 倍放大與文字對比處理；請檢查各位置文字。');
+   setNotice('六個隊伍欄位已完成本機 OCR。每格分開辨識左側寶可夢／特性／道具與右側四招，使用 6 倍放大與文字對比處理；請檢查各位置文字。');
   }catch(e){setError(e instanceof Error?e.message:'圖片辨識失敗，請改用較清晰的截圖。');}
   finally{if(worker)await worker.terminate();bitmap?.close();setOcrBusy(false);}
  }
