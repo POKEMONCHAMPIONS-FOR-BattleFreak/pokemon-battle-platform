@@ -338,7 +338,6 @@ export function Teams() {
    // contribute at most one selected move, preventing one noisy row from
    // filling several team move slots.
    const moveCandidatesByLine=moveLines.map(line=>rankEntries(catalog.moves,[line],.34).slice(0,10));
-   const moveCandidates=moveCandidatesByLine.flat();
    const moveFrequency=new Map<string,number>();
    for(const form of rosterForms){
     const legal=new Set(catalog.learnsets[form.source_slug]||[]);
