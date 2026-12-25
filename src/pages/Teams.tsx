@@ -88,6 +88,7 @@ export function Teams() {
  const [ocrText,setOcrText]=useState('');
  const [ocrBusy,setOcrBusy]=useState(false);
  const [ocrProgress,setOcrProgress]=useState(0);
+ const [ocrPreview,setOcrPreview]=useState<PokemonSet[]|null>(null);
  const [importText,setImportText]=useState('');
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -202,14 +203,24 @@ export function Teams() {
  }
  function importOcrRecognized() {
   const normalized=normalize(ocrText);
-  const matches=[...rosterForms].filter(f=>[f.form_name_zh_tw,f.species_name_zh_tw,f.species_name_en,f.source_slug].some(name=>name&&normalized.includes(normalize(name))))
-   .sort((a,b)=>Math.max(b.form_name_zh_tw.length,b.species_name_en.length)-Math.max(a.form_name_zh_tw.length,a.species_name_en.length));
+  const matches=[...rosterForms].filter(f=>[f.form_name_zh_tw,f.species_name_zh_tw,f.species_name_en,f.source_slug].some(name=>{
+   if(!name)return false;
+   const key=normalize(name);
+   return key.length>=3&&normalized.includes(key);
+  })).sort((a,b)=>Math.max(b.form_name_zh_tw.length,b.species_name_en.length)-Math.max(a.form_name_zh_tw.length,a.species_name_en.length));
+  // Prefer the most specific matched form, but never add the same species twice.
   const unique=[...new Map(matches.map(f=>[f.species_name_en,f])).values()].slice(0,6);
-  if(!unique.length){setError('OCR 文字中沒有找到可辨識的寶可夢名稱。請確認文字或改用 Showdown 文字匯入。');return;}
+  if(!unique.length){setError('OCR 文字中沒有找到可辨識的寶可夢名稱。請確認辨識文字，或改用 Showdown 文字匯入。');return;}
   const next=unique.map(f=>normalizeSet({species:f.species_name_en,form:f.source_slug,ability:f.ability_slugs[0]||''}));
   while(next.length<6)next.push(emptyPokemonSet());
-  setSets(next);setActiveSlot(0);setShowImport(false);setImageFile(null);setOcrText('');
-  setNotice(`已從 OCR 文字辨識 ${unique.length} 隻寶可夢並加入隊伍。特性、道具、招式與 SP 請逐隻核對；未能可靠辨識的欄位不會自行猜測。`);setError('');
+  setOcrPreview(next);
+  setError('');
+  setNotice('已從文字中找到 '+unique.length+' 隻寶可夢。請先確認下方名單，再按「確認匯入」；圖片外觀不會用來判斷寶可夢。');
+ }
+ function confirmOcrImport() {
+  if(!ocrPreview)return;
+  setSets(ocrPreview);setActiveSlot(0);setShowImport(false);setImageFile(null);setOcrText('');setOcrPreview(null);
+  setNotice('已依 OCR 文字建立隊伍。此模式只自動填入可確認的寶可夢身分；道具、特性、招式與 SP 請在隊伍編輯器中核對。');setError('');
  }
  function handleImport() {
   try{
@@ -259,7 +270,7 @@ export function Teams() {
     <button onClick={()=>setShowImport(x=>!x)} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm text-slate-300 hover:border-cyan-300"><Upload size={15}/> 隊伍匯入</button>
    </div>
    {showImport&&<div className="mt-4 space-y-4 rounded-xl border border-cyan-300/30 bg-slate-950 p-4">
-    <div><h3 className="text-sm font-bold text-cyan-200">圖片辨識（免費 OCR）</h3><p className="mb-2 mt-1 text-xs text-slate-400">支援 Champions、Showdown、Pikalytics 等隊伍截圖。圖片會在你的瀏覽器本機辨識，不會呼叫付費 AI API。OCR 主要負責讀取文字，無法保證辨識圖示或複雜版面；匯入後仍需核對。</p><div className="flex flex-wrap items-center gap-2"><label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-200 hover:border-cyan-300"><ImagePlus size={15}/> 選擇隊伍截圖<input type="file" accept="image/*" className="hidden" onChange={e=>{setImageFile(e.target.files?.[0]||null);setOcrText('');}}/></label><span className="min-w-0 truncate text-xs text-slate-400">{imageFile?.name||'尚未選擇圖片'}</span><button type="button" disabled={!imageFile||ocrBusy} onClick={handleImageOcr} className="inline-flex items-center gap-2 rounded-lg bg-cyan-300 px-3 py-2 text-sm font-bold text-slate-950 disabled:opacity-40"><ScanSearch size={15}/>{ocrBusy?`辨識中 ${ocrProgress}%`:'開始辨識'}</button></div>{ocrText&&<><label className="mt-3 block text-xs text-slate-400">OCR 辨識文字（可手動修正）<textarea value={ocrText} onChange={e=>setOcrText(e.target.value)} rows={6} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-3 font-mono text-xs text-white"/></label><div className="mt-2 flex justify-end"><button type="button" onClick={importOcrRecognized} className="rounded-lg bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950">辨識寶可夢並加入隊伍</button></div></>}</div>
+    <div><h3 className="text-sm font-bold text-cyan-200">圖片辨識（免費 OCR）</h3><p className="mb-2 mt-1 text-xs text-slate-400">支援 Champions、Showdown、Pikalytics 等隊伍截圖。圖片會在你的瀏覽器本機辨識，不會呼叫付費 AI API。只使用 OCR 讀取圖片中的繁體中文／英文文字來比對寶可夢名稱，不會依照寶可夢外觀或圖示判斷身分。辨識後會先顯示預覽；此模式目前自動填入寶可夢名稱，其他欄位請核對或使用 Showdown 文字匯入。</p><div className="flex flex-wrap items-center gap-2"><label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-200 hover:border-cyan-300"><ImagePlus size={15}/> 選擇隊伍截圖<input type="file" accept="image/*" className="hidden" onChange={e=>{setImageFile(e.target.files?.[0]||null);setOcrText('');}}/></label><span className="min-w-0 truncate text-xs text-slate-400">{imageFile?.name||'尚未選擇圖片'}</span><button type="button" disabled={!imageFile||ocrBusy} onClick={handleImageOcr} className="inline-flex items-center gap-2 rounded-lg bg-cyan-300 px-3 py-2 text-sm font-bold text-slate-950 disabled:opacity-40"><ScanSearch size={15}/>{ocrBusy?`辨識中 ${ocrProgress}%`:'開始辨識'}</button></div>{ocrText&&<><label className="mt-3 block text-xs text-slate-400">OCR 辨識文字（可手動修正）<textarea value={ocrText} onChange={e=>setOcrText(e.target.value)} rows={6} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-3 font-mono text-xs text-white"/></label><div className="mt-2 flex justify-end"><button type="button" onClick={importOcrRecognized} className="rounded-lg bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950">從文字辨識寶可夢</button></div></>}{ocrPreview&&<div className="mt-3 rounded-lg border border-cyan-300/20 bg-slate-900 p-3"><p className="text-xs font-bold text-cyan-200">匯入預覽 · {ocrPreview.filter(p=>p.species).length}/6</p><div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">{ocrPreview.map((p,i)=>{const f=catalog.forms.find(x=>x.source_slug===p.form);return <div key={i} className="rounded-md border border-white/10 bg-slate-950 p-2 text-xs"><span className="text-slate-500">位置 {i+1}</span><strong className="mt-1 block text-white">{f?.form_name_zh_tw||'空欄'}</strong><span className="text-slate-400">{p.species}</span></div>;})}</div><div className="mt-3 flex justify-end gap-2"><button type="button" onClick={()=>setOcrPreview(null)} className="rounded-lg px-3 py-2 text-xs text-slate-400">取消預覽</button><button type="button" onClick={confirmOcrImport} className="rounded-lg bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950">確認匯入隊伍</button></div></div>}</div>
     <div className="border-t border-white/10 pt-3"><h3 className="mb-2 text-sm font-bold text-cyan-200">Showdown 文字匯入</h3><p className="mb-2 text-xs text-slate-400">貼上 Pokémon Showdown 隊伍文字。EV 會依 Champions 等級 50 的換算規則轉為 SP：前 4 EV = 1 SP，其後每 8 EV = 1 SP（252 EV = 32 SP）。固定等級 50；IV 與太晶欄位不匯入。</p>
     <textarea value={importText} onChange={e=>setImportText(e.target.value)} rows={7} className="w-full rounded-lg border border-white/10 bg-slate-900 p-3 font-mono text-xs text-white outline-none focus:border-cyan-300"/>
     <div className="mt-2 flex justify-end gap-2"><button onClick={()=>setShowImport(false)} className="rounded-lg px-3 py-2 text-sm text-slate-400">取消</button><button onClick={handleImport} className="rounded-lg bg-cyan-300 px-4 py-2 text-sm font-semibold text-slate-950">匯入文字隊伍</button></div></div>
