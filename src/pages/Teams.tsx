@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, Save, Trash2, Upload } from 'lucide-react';
+import { Plus, Save, Trash2, Upload, ImagePlus, ScanSearch } from 'lucide-react';
+import { createWorker } from 'tesseract.js';
 import { useAuth } from '../components/AuthProvider';
 import { emptyPokemonSet, explainDbError, getDb, loadTeams, saveTeam, validateTeam, type PokemonSet, type StatPointKey, type TeamData } from '../lib/db';
 import { evToStatPoints, parseShowdownTeam } from '../lib/showdown';
@@ -15,7 +16,10 @@ type CatalogEntry = {slug:string;name_zh_tw:string;name_en:string;description?:s
 type Catalog = {forms:Form[];moves:CatalogEntry[];abilities:CatalogEntry[];items:CatalogEntry[];natures:CatalogEntry[];learnsets:Record<string,string[]>;mega_stones:{species_name_en:string;item_slug:string;mega_form_slug:string}[];metadata:{data_version:string;regulation:string}};
 const catalog=rawCatalog as unknown as Catalog;
 const megaStoneSlugs=new Set(catalog.mega_stones.map(x=>x.item_slug));
-const rosterForms=catalog.forms.filter(f=>f.team_selectable);
+const megaFormSlugs=new Set(catalog.mega_stones.map(x=>x.mega_form_slug));
+// Mega forms are searchable independently even when they are not in the normal M-D roster.
+const rosterForms=catalog.forms.filter(f=>f.team_selectable||megaFormSlugs.has(f.source_slug));
+const abilityFilterOptions=[...new Set(rosterForms.flatMap(f=>f.ability_slugs))].map(slug=>catalog.abilities.find(a=>a.slug===slug)).filter((x):x is CatalogEntry=>Boolean(x)).sort((a,b)=>a.name_zh_tw.localeCompare(b.name_zh_tw,'zh-Hant'));
 const typeLabels:Record<string,string>={normal:'一般',fire:'火',water:'水',electric:'電',grass:'草',ice:'冰',fighting:'格鬥',poison:'毒',ground:'地面',flying:'飛行',psychic:'超能力',bug:'蟲',rock:'岩石',ghost:'幽靈',dragon:'龍',dark:'惡',steel:'鋼',fairy:'妖精'};
 const typeColors:Record<string,string>=Object.fromEntries(Object.keys(typeLabels).map(key=>[key,teraTypeColor(key)]));
 const typeLabel=(t:string)=>typeLabels[t]||t;
@@ -79,6 +83,11 @@ export function Teams() {
  const [itemQuery,setItemQuery]=useState('');
  const [itemCategory,setItemCategory]=useState<'all'|'mega'|'held'|'berry'>('all');
  const [selectedTypes,setSelectedTypes]=useState<string[]>([]);
+ const [selectedAbilities,setSelectedAbilities]=useState<string[]>([]);
+ const [imageFile,setImageFile]=useState<File|null>(null);
+ const [ocrText,setOcrText]=useState('');
+ const [ocrBusy,setOcrBusy]=useState(false);
+ const [ocrProgress,setOcrProgress]=useState(0);
  const [importText,setImportText]=useState('');
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -88,7 +97,7 @@ export function Teams() {
  const active=sets[activeSlot];
  const filled=sets.filter(x=>x.species.trim()).length;
  const pointTotal=Object.values(active.statPoints).reduce((a,b)=>a+b,0);
- const filteredForms=rosterForms.filter(f=>{const q=pokemonQuery.trim().toLowerCase();const text=[f.form_name_zh_tw,f.species_name_zh_tw,f.species_name_en,f.source_slug,String(f.national_dex)].join(' ').toLowerCase();const ts=[f.type_1,f.type_2].filter(Boolean) as string[];return (!q||text.includes(q))&&selectedTypes.every(t=>ts.includes(t));});
+ const filteredForms=rosterForms.filter(f=>{const q=pokemonQuery.trim().toLowerCase();const text=[f.form_name_zh_tw,f.species_name_zh_tw,f.species_name_en,f.source_slug,String(f.national_dex)].join(' ').toLowerCase();const ts=[f.type_1,f.type_2].filter(Boolean) as string[];return (!q||text.includes(q))&&selectedTypes.every(t=>ts.includes(t))&&selectedAbilities.every(a=>f.ability_slugs.includes(a));});
  const activeForm=catalog.forms.find(f=>f.source_slug===active.form&&f.species_name_en===active.species);
  const activeMegaStone=catalog.mega_stones.find(x=>x.item_slug===active.item&&x.species_name_en===active.species);
  const battleForm=activeMegaStone?(catalog.forms.find(f=>f.source_slug===activeMegaStone.mega_form_slug)||activeForm):activeForm;
@@ -179,6 +188,29 @@ export function Teams() {
   }catch(e){setError(e instanceof Error?e.message:'刪除失敗。');}
   finally{setBusy(false);}
  }
+ async function handleImageOcr() {
+  if(!imageFile)return;
+  setOcrBusy(true);setOcrProgress(0);setError('');setNotice('');
+  let worker:Awaited<ReturnType<typeof createWorker>>|undefined;
+  try{
+   worker=await createWorker('eng+chi_tra',1,{logger:m=>{if(m.status==='recognizing text')setOcrProgress(Math.round(m.progress*100));}});
+   const result=await worker.recognize(imageFile);
+   setOcrText(result.data.text);
+   setNotice('圖片文字辨識完成。請先檢查下方 OCR 文字；不同網站的版面可能造成欄位漏讀。');
+  }catch(e){setError(e instanceof Error?e.message:'圖片辨識失敗，請改用較清晰的截圖。');}
+  finally{if(worker)await worker.terminate();setOcrBusy(false);}
+ }
+ function importOcrRecognized() {
+  const normalized=normalize(ocrText);
+  const matches=[...rosterForms].filter(f=>[f.form_name_zh_tw,f.species_name_zh_tw,f.species_name_en,f.source_slug].some(name=>name&&normalized.includes(normalize(name))))
+   .sort((a,b)=>Math.max(b.form_name_zh_tw.length,b.species_name_en.length)-Math.max(a.form_name_zh_tw.length,a.species_name_en.length));
+  const unique=[...new Map(matches.map(f=>[f.species_name_en,f])).values()].slice(0,6);
+  if(!unique.length){setError('OCR 文字中沒有找到可辨識的寶可夢名稱。請確認文字或改用 Showdown 文字匯入。');return;}
+  const next=unique.map(f=>normalizeSet({species:f.species_name_en,form:f.source_slug,ability:f.ability_slugs[0]||''}));
+  while(next.length<6)next.push(emptyPokemonSet());
+  setSets(next);setActiveSlot(0);setShowImport(false);setImageFile(null);setOcrText('');
+  setNotice(`已從 OCR 文字辨識 ${unique.length} 隻寶可夢並加入隊伍。特性、道具、招式與 SP 請逐隻核對；未能可靠辨識的欄位不會自行猜測。`);setError('');
+ }
  function handleImport() {
   try{
    const parsed=parseShowdownTeam(importText);
@@ -224,12 +256,13 @@ export function Teams() {
   <section className="min-w-0 rounded-2xl border border-white/10 bg-slate-900 p-5">
    <div className="flex flex-wrap items-start justify-between gap-3">
     <div><p className="text-xs tracking-widest text-cyan-300">REGULATION {catalog.metadata.regulation} · {catalog.metadata.data_version}</p><h1 className="mt-1 text-xl font-bold text-white">隊伍編輯器</h1></div>
-    <button onClick={()=>setShowImport(x=>!x)} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm text-slate-300 hover:border-cyan-300"><Upload size={15}/> Showdown 匯入</button>
+    <button onClick={()=>setShowImport(x=>!x)} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm text-slate-300 hover:border-cyan-300"><Upload size={15}/> 隊伍匯入</button>
    </div>
-   {showImport&&<div className="mt-4 rounded-xl border border-cyan-300/30 bg-slate-950 p-4">
-    <p className="mb-2 text-sm text-slate-300">貼上 Pokémon Showdown 隊伍文字。EV 會依 Champions 等級 50 的換算規則轉為 SP：前 4 EV = 1 SP，其後每 8 EV = 1 SP（252 EV = 32 SP）。固定等級 50；IV 與太晶欄位不匯入。</p>
+   {showImport&&<div className="mt-4 space-y-4 rounded-xl border border-cyan-300/30 bg-slate-950 p-4">
+    <div><h3 className="text-sm font-bold text-cyan-200">圖片辨識（免費 OCR）</h3><p className="mb-2 mt-1 text-xs text-slate-400">支援 Champions、Showdown、Pikalytics 等隊伍截圖。圖片會在你的瀏覽器本機辨識，不會呼叫付費 AI API。OCR 主要負責讀取文字，無法保證辨識圖示或複雜版面；匯入後仍需核對。</p><div className="flex flex-wrap items-center gap-2"><label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-200 hover:border-cyan-300"><ImagePlus size={15}/> 選擇隊伍截圖<input type="file" accept="image/*" className="hidden" onChange={e=>{setImageFile(e.target.files?.[0]||null);setOcrText('');}}/></label><span className="min-w-0 truncate text-xs text-slate-400">{imageFile?.name||'尚未選擇圖片'}</span><button type="button" disabled={!imageFile||ocrBusy} onClick={handleImageOcr} className="inline-flex items-center gap-2 rounded-lg bg-cyan-300 px-3 py-2 text-sm font-bold text-slate-950 disabled:opacity-40"><ScanSearch size={15}/>{ocrBusy?`辨識中 ${ocrProgress}%`:'開始辨識'}</button></div>{ocrText&&<><label className="mt-3 block text-xs text-slate-400">OCR 辨識文字（可手動修正）<textarea value={ocrText} onChange={e=>setOcrText(e.target.value)} rows={6} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-3 font-mono text-xs text-white"/></label><div className="mt-2 flex justify-end"><button type="button" onClick={importOcrRecognized} className="rounded-lg bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950">辨識寶可夢並加入隊伍</button></div></>}</div>
+    <div className="border-t border-white/10 pt-3"><h3 className="mb-2 text-sm font-bold text-cyan-200">Showdown 文字匯入</h3><p className="mb-2 text-xs text-slate-400">貼上 Pokémon Showdown 隊伍文字。EV 會依 Champions 等級 50 的換算規則轉為 SP：前 4 EV = 1 SP，其後每 8 EV = 1 SP（252 EV = 32 SP）。固定等級 50；IV 與太晶欄位不匯入。</p>
     <textarea value={importText} onChange={e=>setImportText(e.target.value)} rows={7} className="w-full rounded-lg border border-white/10 bg-slate-900 p-3 font-mono text-xs text-white outline-none focus:border-cyan-300"/>
-    <div className="mt-2 flex justify-end gap-2"><button onClick={()=>setShowImport(false)} className="rounded-lg px-3 py-2 text-sm text-slate-400">取消</button><button onClick={handleImport} className="rounded-lg bg-cyan-300 px-4 py-2 text-sm font-semibold text-slate-950">匯入</button></div>
+    <div className="mt-2 flex justify-end gap-2"><button onClick={()=>setShowImport(false)} className="rounded-lg px-3 py-2 text-sm text-slate-400">取消</button><button onClick={handleImport} className="rounded-lg bg-cyan-300 px-4 py-2 text-sm font-semibold text-slate-950">匯入文字隊伍</button></div></div>
    </div>}
 
    <div className="mt-5 grid gap-3 md:grid-cols-[1fr_1fr_auto]">
@@ -255,7 +288,7 @@ export function Teams() {
     <div className="min-w-0 space-y-4">     <div className="grid gap-3 sm:grid-cols-2">
       <div className="sm:col-span-2">
        <span className="text-sm font-semibold text-[#5e5a52]">寶可夢選擇 · M-D 合法名單</span>
-       <button type="button" onClick={()=>{setPokemonQuery('');setSelectedTypes([]);setShowPokemonPicker(true);}} className="mt-1.5 flex w-full items-center gap-3 rounded-xl border border-[#d8d0bd] bg-white p-3 text-left hover:border-[#a83e3c]">
+       <button type="button" onClick={()=>{setPokemonQuery('');setSelectedTypes([]);setSelectedAbilities([]);setShowPokemonPicker(true);}} className="mt-1.5 flex w-full items-center gap-3 rounded-xl border border-[#d8d0bd] bg-white p-3 text-left hover:border-[#a83e3c]">
         {activeForm?<><img src={(battleForm||activeForm).sprite_url} alt="" className="h-16 w-16 object-contain"/><span className="min-w-0 flex-1"><strong className="block text-base text-[#292d34]">{(battleForm||activeForm).form_name_zh_tw}</strong><span className="text-xs text-[#817b70]">No. {String(activeForm.national_dex).padStart(3,'0')} · {activeForm.species_name_en}{isMegaActive?' · Mega':''}</span><span className="mt-1 flex gap-1">{[(battleForm||activeForm).type_1,(battleForm||activeForm).type_2].filter(Boolean).map(t=><span key={t} className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-white"><TeraTypeIcon type={t||''} size={16}/>{typeLabel(t||'')}</span>)}</span></span></>:<span className="flex-1 text-sm text-[#817b70]">搜尋寶可夢、依屬性篩選，或直接選擇形態…</span>}
         <span className="rounded-lg bg-[#a83e3c] px-3 py-2 text-xs font-bold text-white">選擇</span>
        </button>
@@ -337,7 +370,7 @@ export function Teams() {
      <div><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-bold text-[#665f54]">屬性篩選（可複選；同時選地面＋龍會篩出烈咬陸鯊）</span><button onClick={()=>setSelectedTypes([])} className="text-xs text-[#a83e3c]">清除篩選</button></div>
       <div className="flex flex-wrap gap-1.5">{Object.entries(typeLabels).map(([key,label])=><button key={key} onClick={()=>setSelectedTypes(old=>old.includes(key)?old.filter(x=>x!==key):[...old,key])} className={'inline-flex items-center gap-1.5 rounded-lg border-2 border-slate-950 px-3 py-1.5 text-xs font-extrabold text-white shadow-md transition '+(selectedTypes.includes(key)?'ring-2 ring-white ring-offset-1 ring-offset-slate-950':'') } style={{background:typeColors[key]||'#64748b'}}><TeraTypeIcon type={key} size={18}/>{label}</button>)}</div>
      </div>
-     <div className="flex items-center justify-between text-xs text-[#817b70]"><span>符合條件：{filteredForms.length} 隻（全部顯示，不設 12 隻上限）</span><span>{selectedTypes.length?selectedTypes.map(typeLabel).join(' + '):'全部屬性'}</span></div>
+     <div className="space-y-2"><div className="flex items-center justify-between text-xs text-[#817b70]"><span>符合條件：{filteredForms.length} 隻（包含所有可用 MEGA 形態）</span><span>{selectedTypes.length?selectedTypes.map(typeLabel).join(' + '):'全部屬性'}</span></div><label className="block text-xs font-bold text-[#665f54]">特性篩選（依所選形態的實際特性）<select value={selectedAbilities[0]||''} onChange={e=>setSelectedAbilities(e.target.value?[e.target.value]:[])} className="mt-1 w-full rounded-lg border border-[#d8d0bd] bg-white px-3 py-2 text-sm text-[#292d34]"><option value="">全部特性</option>{abilityFilterOptions.map(a=><option key={a.slug} value={a.slug}>{a.name_zh_tw} · {a.name_en}</option>)}</select></label></div>
     </div>
     <div className="min-h-0 flex-1 overflow-y-auto p-3"><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{filteredForms.map(f=><button key={f.source_slug} onClick={()=>{chooseForm(f.source_slug);setShowPokemonPicker(false);}} className="flex min-w-0 items-center gap-3 rounded-xl border border-[#ded7c8] bg-white p-3 text-left hover:border-[#a83e3c] hover:bg-[#fffaf2]">
       <img src={f.sprite_url} alt={f.form_name_zh_tw} loading="lazy" className="h-16 w-16 shrink-0 object-contain"/>
