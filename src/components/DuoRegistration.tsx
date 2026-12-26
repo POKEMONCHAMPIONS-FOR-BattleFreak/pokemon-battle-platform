@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getDb, explainDbError, validateTeam, type TeamVersion } from '../lib/db';
+import { PublicTeamSnapshot } from './PublicTeamSnapshot';
 
 type DuoRow = {
   id:string;tournament_id:string;captain_id:string;partner_id:string|null;team_name:string;
@@ -83,11 +84,7 @@ export function DuoRegistration({tournamentId,userId,teams}:{tournamentId:string
         {label:selected.partner_id===userId?'你的隊伍（隊友）':'隊友隊伍',team:partnerTeam,versionId:selected.partner_team_version_id,confirmed:selected.partner_confirmed}
       ].map(side=><div key={side.label} className="rounded-xl border border-white/10 bg-slate-950/60 p-3">
         <div className="flex items-center justify-between gap-2"><strong className="text-sm text-white">{side.label}</strong><span className="text-xs text-slate-400">{side.team?'v'+side.team.version:side.versionId?'已提交，讀取失敗':side.confirmed?'已確認（缺少隊伍版本）':'尚未提交'}</span></div>
-        {side.team?<div className="mt-2 space-y-2">{side.team.team_data.pokemon.map((p,i)=>p.species?.trim()?<div key={i} className="rounded-lg border border-white/10 bg-slate-900 p-2 text-xs">
-          <div className="font-semibold text-white">{i+1}. {p.species} <span className="font-normal text-slate-400">{p.form}</span></div>
-          <div className="mt-1 text-slate-300">道具：{p.item||'不攜帶'}　特性：{p.ability||'未設定'}</div>
-          <div className="mt-1 text-slate-400">招式：{(p.moves||[]).filter(Boolean).join('、')||'未設定'}</div>
-        </div>:null)}</div>:<p className="mt-2 text-xs text-amber-200">{side.versionId?'已記錄隊伍版本，但目前帳號無法讀取內容；請確認 0008 Migration 已執行成功及 team_versions 的 RLS 讀取政策。':side.confirmed?'確認狀態已勾選，但資料庫沒有對應隊伍版本 ID，這是提交流程資料不一致。':'尚未提交隊伍。'}</p>}
+        {side.team?<PublicTeamSnapshot teamData={side.team.team_data as any}/>:<p className="mt-2 text-xs text-amber-200">{side.versionId?'已記錄隊伍版本，但目前帳號無法讀取內容；請確認 0009 隊伍預覽 RPC 已執行成功。':side.confirmed?'確認狀態已勾選，但資料庫沒有對應隊伍版本 ID，這是提交流程資料不一致。':'尚未提交隊伍。'}</p>}
       </div>)}
     </div>}
     {selected&&<div className="mt-3 rounded-xl border border-violet-300/20 bg-slate-950/60 p-3">
