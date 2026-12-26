@@ -30,9 +30,9 @@ function TeamColumn({team,label}:{team:Team;label:string}){
  </div>;
 }
 
-export function PublicTeamSnapshot({teamData}:{teamData:Team}){
+export function PublicTeamSnapshot({teamData,title='查看隊伍完整配置'}:{teamData:Team;title?:string}){
  return <details className="mt-3 rounded-lg border border-cyan-300/15 bg-slate-950/60 p-3">
-  <summary className="cursor-pointer text-xs font-semibold text-cyan-200">查看對手完整公開配置</summary>
+  <summary className="cursor-pointer text-xs font-semibold text-cyan-200">{title}</summary>
   {teamData?.duo_team_name&&<p className="mt-3 text-sm font-bold text-violet-200">雙人隊伍：{teamData.duo_team_name}</p>}
   <TeamColumn team={teamData} label={teamData?.duo_team_name?'隊長隊伍':'對手隊伍'}/>
   {teamData?.partner_team&&<TeamColumn team={teamData.partner_team} label="隊友隊伍"/>}
