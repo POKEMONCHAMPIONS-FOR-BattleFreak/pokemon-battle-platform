@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getDb, explainDbError, validateTeam, type TeamVersion, type TeamData } from '../lib/db';
+import { getDb, explainDbError, validateTeam, type TeamVersion } from '../lib/db';
 
 type DuoRow = {
   id:string;tournament_id:string;captain_id:string;partner_id:string|null;team_name:string;
