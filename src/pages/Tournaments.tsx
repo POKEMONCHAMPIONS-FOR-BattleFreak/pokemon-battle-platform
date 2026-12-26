@@ -311,7 +311,7 @@ export function Tournaments() {
             const result=pair.match_id?results[pair.match_id]:undefined;
             const opponents=(pair.match_id?teamSnapshots[pair.match_id]||[]:[]).filter(snapshot=>myEntry&&snapshot.entry_id!==myEntry.id);
             return <div key={pair.id} className="rounded-lg border border-white/5 bg-slate-900 px-3 py-3"><div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2 text-sm"><span className="max-w-36 truncate font-semibold">{entryLabel(pair.entry_a)}</span><span className="text-xs text-slate-600">VS</span><span className="max-w-36 truncate font-semibold">{entryLabel(pair.entry_b)}</span>{pair.pairing_status==='bye'&&<span className="rounded bg-amber-300/10 px-2 py-1 text-xs text-amber-200">BYE</span>}</div><div className="flex items-center gap-3">{result?<span className="text-xs text-emerald-300">已確認 · {String(result.score_entry_a??'')}-{String(result.score_entry_b??'')}</span>:pair.match_id&&<span className="text-xs text-slate-500">待回報</span>}{pair.match_id&&!result&&myEntry&&(pair.entry_a===myEntry.id||pair.entry_b===myEntry.id)&&<button onClick={()=>{setReportTarget(pair);setWinnerId(pair.entry_a||'');}} className="rounded border border-white/15 px-2.5 py-1.5 text-xs hover:border-cyan-300">回報賽果</button>}</div></div>
-              {opponents.map(snapshot=><PublicTeamSnapshot key={snapshot.entry_id} teamData={snapshot.team_data as any}/>) }}
+              {opponents.map(snapshot=><PublicTeamSnapshot key={snapshot.entry_id} teamData={snapshot.team_data as any}/>)}
             </div>;
           })}</div></div>)}
         </section>;
