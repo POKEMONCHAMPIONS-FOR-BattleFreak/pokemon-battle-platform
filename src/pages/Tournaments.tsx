@@ -103,7 +103,7 @@ export function Tournaments() {
   useEffect(()=>{if(selected)refreshDetail(selected).catch(e=>setError(e.message));},[selected]);
 
   const entryById=new Map(bundle?.entries.map(e=>[e.id,e])||[]);
-  const myEntry=bundle?.entries.find(e=>e.user_id===user?.id);
+  const myEntry=bundle?.entries.find(e=>e.user_id===user?.id||(((e.submitted_team_snapshot as any)?.members||[]) as string[]).includes(user?.id||''));
   const isOrganizer=!!(bundle&&user&&bundle.tournament.organizer_id===user.id);
   const myTeams=teams.flatMap(x=>x.latest?[{
     teamName:x.team.name,
@@ -174,7 +174,7 @@ export function Tournaments() {
     if(!window.confirm('確定刪除此賽事？此操作無法復原，相關輪次、配對與報名資料也可能一併刪除。'))return;
     setBusy(true);setError('');setNotice('');
     try{
-      const {error:deleteError}=await getDb().from('tournaments').delete().eq('id',bundle.tournament.id).eq('organizer_id',user.id);
+      const {error:deleteError}=await getDb().rpc('delete_tournament_cascade',{p_tournament_id:bundle.tournament.id});
       if(deleteError)throw new Error(explainDbError(deleteError));
       setSelected(null);setBundle(null);setEditOpen(false);
       await refreshList();setNotice('賽事已刪除。');
@@ -310,7 +310,7 @@ export function Tournaments() {
             const result=pair.match_id?results[pair.match_id]:undefined;
             const opponents=(pair.match_id?teamSnapshots[pair.match_id]||[]:[]).filter(snapshot=>myEntry&&snapshot.entry_id!==myEntry.id);
             return <div key={pair.id} className="rounded-lg border border-white/5 bg-slate-900 px-3 py-3"><div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2 text-sm"><span className="max-w-36 truncate font-semibold">{entryLabel(pair.entry_a)}</span><span className="text-xs text-slate-600">VS</span><span className="max-w-36 truncate font-semibold">{entryLabel(pair.entry_b)}</span>{pair.pairing_status==='bye'&&<span className="rounded bg-amber-300/10 px-2 py-1 text-xs text-amber-200">BYE</span>}</div><div className="flex items-center gap-3">{result?<span className="text-xs text-emerald-300">已確認 · {String(result.score_entry_a??'')}-{String(result.score_entry_b??'')}</span>:pair.match_id&&<span className="text-xs text-slate-500">待回報</span>}{pair.match_id&&!result&&myEntry&&(pair.entry_a===myEntry.id||pair.entry_b===myEntry.id)&&<button onClick={()=>{setReportTarget(pair);setWinnerId(pair.entry_a||'');}} className="rounded border border-white/15 px-2.5 py-1.5 text-xs hover:border-cyan-300">回報賽果</button>}</div></div>
-              {opponents.map(snapshot=><details key={snapshot.entry_id} className="mt-3 rounded-lg border border-cyan-300/15 bg-slate-950/60 p-3"><summary className="cursor-pointer text-xs font-semibold text-cyan-200">查看對手隊伍</summary><div className="mt-3 grid gap-2 sm:grid-cols-2">{(snapshot.team_data?.pokemon||[]).map((pokemon,index)=><div key={index} className="rounded-lg border border-white/5 bg-slate-900 p-2.5 text-xs"><div className="font-bold">{pokemon.species||'未命名寶可夢'}{pokemon.nickname?' · '+pokemon.nickname:''}</div><div className="mt-1 text-slate-400">{pokemon.item||'無道具'} · {pokemon.ability||'特性未填'} · {pokemon.nature||'性格未填'}</div><div className="mt-1 text-slate-500">{(pokemon.moves||[]).filter(Boolean).join('／')}</div></div>)}</div></details>)}
+              {opponents.map(snapshot=><details key={snapshot.entry_id} className="mt-3 rounded-lg border border-cyan-300/15 bg-slate-950/60 p-3"><summary className="cursor-pointer text-xs font-semibold text-cyan-200">查看對手完整公開配置</summary><div className="mt-3 grid gap-2 sm:grid-cols-2">{(snapshot.team_data?.pokemon||[]).map((pokemon,index)=><div key={index} className="flex min-w-0 gap-2 rounded-lg border border-white/5 bg-slate-900 p-2.5 text-xs"><div className="min-w-0 flex-1"><div className="font-bold text-white">{pokemon.species||'未命名寶可夢'}{pokemon.nickname?' · '+pokemon.nickname:''}</div><div className="mt-1 text-slate-300">道具：{pokemon.item||'不攜帶'} · 特性：{pokemon.ability||'未設定'} · 性格：{pokemon.nature||'未設定'}</div><div className="mt-1 flex flex-wrap gap-1">{(pokemon.moves||[]).filter(Boolean).map((move,index)=><span key={index} className="rounded bg-slate-800 px-2 py-1 text-slate-200">{move}</span>)}</div></div></div>)}</div>{(snapshot.team_data as any)?.partner_team&&<div className="mt-3"><p className="text-xs font-bold text-violet-200">雙人組隊：隊友隊伍</p><div className="mt-2 grid gap-2 sm:grid-cols-2">{((snapshot.team_data as any).partner_team.pokemon||[]).map((pokemon:any,index:number)=><div key={index} className="rounded-lg border border-white/5 bg-slate-900 p-2.5 text-xs"><div className="font-bold text-white">{pokemon.species||'未命名寶可夢'}</div><div className="mt-1 text-slate-300">道具：{pokemon.item||'不攜帶'} · 特性：{pokemon.ability||'未設定'} · 性格：{pokemon.nature||'未設定'}</div><div className="mt-1 flex flex-wrap gap-1">{(pokemon.moves||[]).filter(Boolean).map((move:string,i:number)=><span key={i} className="rounded bg-slate-800 px-2 py-1 text-slate-200">{move}</span>)}</div></div>)}</div></div>}</details>)}
             </div>;
           })}</div></div>)}
         </section>;
