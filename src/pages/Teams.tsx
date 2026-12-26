@@ -152,11 +152,14 @@ export function Teams() {
   if(!f){updateSlot('species','');updateSlot('form','');return;}
   setSets(prev=>prev.map((p,i)=>{
    if(i!==activeSlot)return p;
-   const selectedStone=catalog.mega_stones.some(x=>x.item_slug===p.item);
-   const stoneStillLegal=catalog.mega_stones.some(x=>x.item_slug===p.item&&x.species_name_en===f.species_name_en);
+   // Selecting a Mega form must automatically equip its exclusive Mega Stone.
+   const requiredMegaStone=catalog.mega_stones.find(x=>x.mega_form_slug===f.source_slug);
+   const selectedStone=requiredMegaStone?.item_slug||'';
+   const item=requiredMegaStone?selectedStone:
+    (catalog.mega_stones.some(x=>x.item_slug===p.item)?'':p.item);
    return {
     ...p,species:f.species_name_en,form:f.source_slug,
-    item:selectedStone&&!stoneStillLegal?'':p.item,
+    item,
     ability:(f.species_name_en==='greninja'?'battle-bond':f.ability_slugs[0]||''),
     nature:p.nature||'hardy',moves:['','','',''],level:50,
    };
