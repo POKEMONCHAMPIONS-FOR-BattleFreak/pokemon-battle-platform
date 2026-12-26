@@ -46,14 +46,13 @@ export function DuoRegistration({tournamentId,userId,teams}:{tournamentId:string
     async function loadSubmittedTeams(){
       setCaptainTeam(null);setPartnerTeam(null);
       if(!selected)return;
-      const ids=[selected.captain_team_version_id,selected.partner_team_version_id].filter((x):x is string=>Boolean(x));
-      if(!ids.length)return;
-      const {data,error}=await getDb().from('team_versions').select('id,version,team_data').in('id',ids);
+      if(!selected.captain_team_version_id&&!selected.partner_team_version_id)return;
+      const {data,error}=await getDb().rpc('get_duo_team_submissions',{p_duo_team_id:selected.id});
       if(error)throw new Error(explainDbError(error));
       if(cancelled)return;
-      const found=(data||[]) as SubmittedTeam[];
-      setCaptainTeam(found.find(x=>x.id===selected.captain_team_version_id)||null);
-      setPartnerTeam(found.find(x=>x.id===selected.partner_team_version_id)||null);
+      const result=data as {captain_team:SubmittedTeam|null;partner_team:SubmittedTeam|null};
+      setCaptainTeam(result?.captain_team||null);
+      setPartnerTeam(result?.partner_team||null);
     }
     loadSubmittedTeams().catch(e=>{if(!cancelled)setError(errorText(e));});
     return ()=>{cancelled=true;};
