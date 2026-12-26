@@ -50,6 +50,7 @@ export type TournamentRecord = {
   description: string | null;
   ruleset_id: string;
   format: 'single_elimination'|'swiss'|'swiss_then_single_elimination';
+  participation_mode?: 'solo'|'duo';
   status: string;
   starts_at: string | null;
   registration_opens_at: string | null;
@@ -195,12 +196,12 @@ export async function loadTournaments() {
 
 export async function createTournament(ownerId:string, input:{
   name:string;description:string;rulesetId:string;format:TournamentRecord['format'];
-  startsAt:string;registrationClosesAt:string;capacity:number|null;swissRounds:number;playoffCut:number;bestOf:number;
+  startsAt:string;registrationClosesAt:string;capacity:number|null;swissRounds:number;playoffCut:number;bestOf:number;participationMode?:'solo'|'duo';
 }) {
   const db=getDb();
   const {data,error}=await db.from('tournaments').insert({
     organizer_id:ownerId,name:input.name.trim(),description:input.description.trim()||null,
-    ruleset_id:input.rulesetId,format:input.format,status:'registration',
+    ruleset_id:input.rulesetId,format:input.format,participation_mode:input.participationMode||'solo',status:'registration',
     starts_at:input.startsAt||null,registration_opens_at:new Date().toISOString(),
     registration_closes_at:input.registrationClosesAt||null,capacity:input.capacity,
     swiss_rounds:input.format==='single_elimination'?null:input.swissRounds,
