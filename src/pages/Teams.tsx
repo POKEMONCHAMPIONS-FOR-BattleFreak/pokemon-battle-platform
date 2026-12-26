@@ -165,6 +165,22 @@ export function Teams() {
    };
   }));
  }
+ function toggleMega(enabled:boolean,stoneSlug?:string) {
+  if(!activeForm)return;
+  if(enabled){
+   const stone=catalog.mega_stones.find(x=>x.item_slug===(stoneSlug||active.item)&&x.species_name_en===active.species)
+    ||catalog.mega_stones.find(x=>x.species_name_en===active.species);
+   if(!stone)return;
+   setSets(prev=>prev.map((p,i)=>i===activeSlot?{...p,item:stone.item_slug}:p));
+  }else{
+   setSets(prev=>prev.map((p,i)=>{
+    if(i!==activeSlot)return p;
+    const baseForm=catalog.forms.find(f=>f.species_name_en===p.species&&f.team_selectable&&!megaFormSlugs.has(f.source_slug))
+     ||catalog.forms.find(f=>f.species_name_en===p.species&&!megaFormSlugs.has(f.source_slug));
+    return {...p,form:baseForm?.source_slug||p.form,item:''};
+   }));
+  }
+ }
  function updateItem(value:string) {
   setSets(prev=>prev.map((p,i)=>{if(i!==activeSlot)return p;const mega=catalog.mega_stones.find(x=>x.item_slug===value&&x.species_name_en===p.species);const target=mega?catalog.forms.find(f=>f.source_slug===mega.mega_form_slug):catalog.forms.find(f=>f.source_slug===p.form);const legalAbilities=target?.ability_slugs||[];return {...p,item:value,ability:legalAbilities.includes(p.ability)?p.ability:(legalAbilities[0]||'')};}));
  }
@@ -498,6 +514,15 @@ export function Teams() {
       </div>
       
       <label className="text-sm text-slate-400">等級<input value="50（固定）" readOnly className="mt-1.5 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-slate-500"/></label>
+      {compatibleMegaStones.length>0&&<div className="flex items-center justify-between gap-3 rounded-lg border border-amber-300/25 bg-amber-300/5 px-3 py-2.5 sm:col-span-2">
+       <span className="min-w-0"><strong className="block text-sm text-amber-200">超級進化</strong><span className="block text-xs text-slate-400">{isMegaActive?'目前使用超級形態能力值':'目前使用一般形態能力值'}</span></span>
+       <button type="button" role="switch" aria-checked={isMegaActive} onClick={()=>toggleMega(!isMegaActive)} className={'relative h-7 w-12 shrink-0 rounded-full transition '+(isMegaActive?'bg-amber-400':'bg-slate-700')}>
+        <span className={'absolute top-1 h-5 w-5 rounded-full bg-white shadow transition '+(isMegaActive?'left-6':'left-1')}/>
+       </button>
+      </div>}
+      {compatibleMegaStones.length>1&&<label className="text-sm text-slate-400 sm:col-span-2">超級進化形態
+       <select value={activeMegaStone?.item_slug||compatibleMegaStones[0].item_slug} onChange={e=>toggleMega(true,e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white">{compatibleMegaStones.map(x=><option key={x.item_slug} value={x.item_slug}>{catalog.forms.find(f=>f.source_slug===x.mega_form_slug)?.form_name_zh_tw||x.mega_form_slug}</option>)}</select>
+      </label>}
       <div className="text-sm text-slate-400">持有道具
        <button type="button" onClick={()=>{setItemQuery('');setItemCategory('all');setShowItemPicker(true);}} className="mt-1.5 flex min-h-[58px] w-full items-center gap-3 rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-left hover:border-cyan-300">
         {active.item? <><img src={`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${active.item}.png`} alt="" className="h-9 w-9 object-contain" onError={e=>{e.currentTarget.style.visibility='hidden';}}/><span className="min-w-0 flex-1"><strong className="block text-sm text-white">{catalog.items.find(x=>x.slug===active.item)?.name_zh_tw}</strong><span className="block truncate text-[10px] text-slate-400">{catalog.items.find(x=>x.slug===active.item)?.name_en}</span></span></>:<span className="flex-1 text-sm text-slate-400">選擇攜帶道具或超級石…</span>}
