@@ -472,7 +472,7 @@ export function Teams() {
    </div>
 
    <div className="mt-5 grid items-start gap-4 xl:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
-    <div className="min-w-0 space-y-4">     <div className="rounded-xl border border-white/10 bg-slate-950/70 p-4">
+    <div className="order-2 min-w-0 space-y-4">     <div className="rounded-xl border border-white/10 bg-slate-950/70 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold text-cyan-200">訓練點數</h3><strong className={pointTotal>66?'text-rose-300':'text-cyan-100'}>{pointTotal} / 66</strong></div>
       <p className="mt-1 text-xs text-slate-500">寶可夢冠軍制：每隻最多 66 點，每項能力最多 32 點。沒有 IV、EV 或太晶欄位。</p>
       <div className="mt-4 space-y-3">
@@ -485,7 +485,7 @@ export function Teams() {
        </div>)}
       </div>
      </div></div>
-    <div className="min-w-0 space-y-4">     <div className="grid gap-3 sm:grid-cols-2">
+    <div className="order-1 min-w-0 space-y-4">     <div className="grid gap-3 sm:grid-cols-2">
       <div className="sm:col-span-2">
        <span className="text-sm font-semibold text-[#5e5a52]">寶可夢選擇 · M-D 合法名單</span>
        <button type="button" onClick={()=>{setPokemonQuery('');setSelectedTypes([]);setSelectedAbilities([]);setShowPokemonPicker(true);}} className="mt-1.5 flex w-full items-center gap-3 rounded-xl border border-[#d8d0bd] bg-white p-3 text-left hover:border-[#a83e3c]">
