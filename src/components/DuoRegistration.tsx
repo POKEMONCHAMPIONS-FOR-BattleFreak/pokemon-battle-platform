@@ -7,6 +7,17 @@ type DuoRow = {
   captain_confirmed:boolean;partner_confirmed:boolean;status:string;
 };
 type TeamOption = {team:{name:string};latest:TeamVersion|null};
+type SubmittedTeam = {id:string;version:number;team_data:{pokemon:Array<{species:string;form:string;item:string;ability:string;moves:string[]}>}};
+function errorText(value:unknown):string {
+  if(value instanceof Error)return value.message;
+  if(value&&typeof value==='object'){
+    const e=value as {message?:unknown;details?:unknown;hint?:unknown;code?:unknown};
+    const parts=[e.message,e.details,e.hint].filter(x=>typeof x==='string'&&x.trim()).map(String);
+    if(parts.length)return parts.join('；');
+    if(e.code)return '資料庫錯誤（'+String(e.code)+'）';
+  }
+  return typeof value==='string'?value:'發生未知錯誤，請稍後再試。';
+}
 
 export function DuoRegistration({tournamentId,userId,teams}:{tournamentId:string;userId:string;teams:TeamOption[]}) {
   const [rows,setRows]=useState<DuoRow[]>([]);
@@ -17,6 +28,8 @@ export function DuoRegistration({tournamentId,userId,teams}:{tournamentId:string
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
+  const [captainTeam,setCaptainTeam]=useState<SubmittedTeam|null>(null);
+  const [partnerTeam,setPartnerTeam]=useState<SubmittedTeam|null>(null);
   async function refresh(){
     const {data,error}=await getDb().from('duo_teams').select('*').eq('tournament_id',tournamentId);
     if(error)throw new Error(explainDbError(error));
@@ -28,10 +41,27 @@ export function DuoRegistration({tournamentId,userId,teams}:{tournamentId:string
   const available=teams.filter(x=>x.latest && validateTeam(x.latest.team_data).length===0 && x.latest.team_data.pokemon.filter(p=>p.species.trim()).length===6);
   const selected=myRows.find(x=>x.status!=='cancelled');
   useEffect(()=>{if(selected)setEditedTeamName(selected.team_name);},[selected?.id,selected?.team_name]);
+  useEffect(()=>{
+    let cancelled=false;
+    async function loadSubmittedTeams(){
+      setCaptainTeam(null);setPartnerTeam(null);
+      if(!selected)return;
+      const ids=[selected.captain_team_version_id,selected.partner_team_version_id].filter((x):x is string=>Boolean(x));
+      if(!ids.length)return;
+      const {data,error}=await getDb().from('team_versions').select('id,version,team_data').in('id',ids);
+      if(error)throw new Error(explainDbError(error));
+      if(cancelled)return;
+      const found=(data||[]) as SubmittedTeam[];
+      setCaptainTeam(found.find(x=>x.id===selected.captain_team_version_id)||null);
+      setPartnerTeam(found.find(x=>x.id===selected.partner_team_version_id)||null);
+    }
+    loadSubmittedTeams().catch(e=>{if(!cancelled)setError(errorText(e));});
+    return ()=>{cancelled=true;};
+  },[selected?.id,selected?.captain_team_version_id,selected?.partner_team_version_id]);
   async function run(fn:()=>Promise<void>,message:string){
     setBusy(true);setError('');setNotice('');
     try{await fn();await refresh();setNotice(message);}
-    catch(e){setError(e instanceof Error?e.message:String(e));}
+    catch(e){setError(errorText(e));}
     finally{setBusy(false);}
   }
   return <section className="rounded-2xl border border-violet-300/20 bg-slate-900 p-5">
@@ -47,6 +77,16 @@ export function DuoRegistration({tournamentId,userId,teams}:{tournamentId:string
       <input value={teamName} onChange={e=>setTeamName(e.target.value)} placeholder="雙人隊伍名稱" className="rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white"/>
       <input value={partnerId} onChange={e=>setPartnerId(e.target.value)} placeholder="隊友 Player ID" className="rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white"/>
       <button disabled={busy||!teamName.trim()||!partnerId.trim()} onClick={()=>run(async()=>{const {error}=await getDb().rpc('invite_duo_partner',{p_tournament_id:tournamentId,p_partner_username:partnerId,p_team_name:teamName});if(error)throw error;},'組隊邀請已送出。')} className="rounded-lg bg-violet-300 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">邀請隊友</button>
+    </div>}
+    {selected&&selected.status!=='invited'&&<div className="mt-3 grid gap-3 lg:grid-cols-2">
+      {[{label:'隊長隊伍',team:captainTeam},{label:'隊友隊伍',team:partnerTeam}].map(side=><div key={side.label} className="rounded-xl border border-white/10 bg-slate-950/60 p-3">
+        <div className="flex items-center justify-between gap-2"><strong className="text-sm text-white">{side.label}</strong><span className="text-xs text-slate-400">{side.team?'v'+side.team.version:'尚未提交'}</span></div>
+        {side.team?<div className="mt-2 space-y-2">{side.team.team_data.pokemon.map((p,i)=>p.species?.trim()?<div key={i} className="rounded-lg border border-white/10 bg-slate-900 p-2 text-xs">
+          <div className="font-semibold text-white">{i+1}. {p.species} <span className="font-normal text-slate-400">{p.form}</span></div>
+          <div className="mt-1 text-slate-300">道具：{p.item||'不攜帶'}　特性：{p.ability||'未設定'}</div>
+          <div className="mt-1 text-slate-400">招式：{(p.moves||[]).filter(Boolean).join('、')||'未設定'}</div>
+        </div>:null)}</div>:<p className="mt-2 text-xs text-amber-200">對方尚未提交隊伍。</p>}
+      </div>)}
     </div>}
     {selected&&<div className="mt-3 rounded-xl border border-violet-300/20 bg-slate-950/60 p-3">
       <label className="block text-sm text-slate-400">雙人隊伍名稱<input value={editedTeamName} onChange={e=>setEditedTeamName(e.target.value)} className="mt-1 w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-white"/></label>
