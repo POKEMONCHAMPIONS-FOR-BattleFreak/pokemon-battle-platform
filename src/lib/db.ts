@@ -162,7 +162,8 @@ export function validateTeam(data: TeamData) {
   if (new Set(heldItems).size !== heldItems.length) errors.push('寶可夢冠軍規則禁止重複攜帶道具。');
   for (const p of sets) {
     const form = championsCatalog.forms.find(f=>f.source_slug===p.form && f.species_name_en===p.species);
-    if (!form || !form?.team_selectable) errors.push(p.species+'：請選擇可編入隊伍的 M-D 形態；Mega 形態是持有對應石後的戰鬥變化。');
+    const selectedMega = championsCatalog.mega_stones.find(m=>m.mega_form_slug===p.form && m.species_name_en===p.species);
+    if (!form || (!form.team_selectable && !selectedMega)) errors.push(p.species+'：請選擇可編入隊伍的 M-D 形態或對應的 Mega 形態。');
     if (p.moves.filter(Boolean).length > 4) errors.push(p.species+' 的招式超過四個。');
     const moveSet = new Set(championsCatalog.learnsets[p.form] || []);
     for (const move of p.moves.filter(Boolean)) {
