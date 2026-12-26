@@ -53,11 +53,13 @@ function normalizeSet(value:Partial<PokemonSet>):PokemonSet {
  const form=resolvedForm?.source_slug||'';
  const abilityList=resolvedForm?.ability_slugs||[];
  const oldMoves=Array.isArray(value.moves)?value.moves:[];
- const moves=oldMoves.map(m=>findSlug(catalog.moves,String(m))||String(m)).slice(0,4);
+ // Preserve genuinely empty move slots; never resolve null/undefined/blank to a catalog entry.
+ const moves=oldMoves.map(m=>String(m??'').trim()? (findSlug(catalog.moves,String(m))||String(m)) : '').slice(0,4);
  while(moves.length<4)moves.push('');
  return {
   species,form,nickname:String(value.nickname||''),
-  item:findSlug(catalog.items,String(value.item||'')),
+  // An empty held-item field is a valid state and must remain empty after reload.
+  item:String(value.item??'').trim()?findSlug(catalog.items,String(value.item)):'',
   ability:abilityList.includes(String(value.ability||''))?String(value.ability):findSlug(catalog.abilities,String(value.ability||''))||abilityList[0]||'',
   nature:findSlug(catalog.natures,String(value.nature||''))||'hardy',
   level:50,moves,
