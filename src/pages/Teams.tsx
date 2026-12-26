@@ -33,6 +33,7 @@ const stats:{key:StatPointKey;label:string}[]=[
 const normalize=(s:string)=>s.toLocaleLowerCase().replace(/[^a-z0-9]/g,'');
 const normalizeOcr=(s:string)=>s.toLocaleLowerCase().replace(/[\s\p{P}\p{S}_]+/gu,'');
 function findSlug(entries:CatalogEntry[],value:string) {
+ if(!String(value||'').trim())return '';
  const n=normalize(value);
  return entries.find(x=>normalize(x.slug)===n||normalize(x.name_en)===n||normalize(x.name_zh_tw)===n)?.slug||'';
 }
