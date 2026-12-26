@@ -28,5 +28,13 @@ using (
   or public.has_role('admin')
 );
 
+drop policy if exists "duo partners can read their tournament entry" on public.tournament_entries;
+create policy "duo partners can read their tournament entry"
+on public.tournament_entries for select to authenticated
+using (
+  coalesce(submitted_team_snapshot->'members','[]'::jsonb)
+    @> jsonb_build_array(auth.uid()::text)
+);
+
 notify pgrst, 'reload schema';
 commit;
