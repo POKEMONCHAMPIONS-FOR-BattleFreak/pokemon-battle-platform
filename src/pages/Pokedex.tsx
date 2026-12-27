@@ -30,6 +30,17 @@ type RecruitRecord = {
 const catalog = rawCatalog as unknown as { forms: CatalogForm[]; moves: CatalogEntry[]; abilities: CatalogEntry[]; learnsets: Record<string,string[]> };
 const STORAGE_KEY = 'champions-recruit-history-v2';
 const RECRUITED_KEY = 'champions-permanently-recruited-v1';
+const FORM_SPECIFIC_SPRITE_DEX = new Set([128, 711, 876, 902]); // Tauros, Gourgeist, Indeedee, Basculegion
+function getRecruitSprite(form: CatalogForm & { base_slug?: string }): string {
+  if (FORM_SPECIFIC_SPRITE_DEX.has(form.national_dex)) return form.sprite_url;
+  const baseSlug = form.base_slug || form.species_name_en.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const baseForm = catalog.forms.find((candidate) => candidate.source_slug === baseSlug)
+    || catalog.forms.find((candidate) => candidate.national_dex === form.national_dex
+      && candidate.species_name_en === form.species_name_en
+      && candidate.source_slug === candidate.species_name_en.toLowerCase());
+  return baseForm?.sprite_url || form.sprite_url;
+}
+
 function readRecruited(): string[] { try { const value=JSON.parse(localStorage.getItem(RECRUITED_KEY)||'[]'); return Array.isArray(value)?value.filter((x):x is string=>typeof x==='string'):[]; } catch { return []; } }
 
 function makeId() {
@@ -219,7 +230,7 @@ export function Pokedex({ mode = 'database' }: { mode?: 'database' | 'recruit' }
               return (
                 <button key={form.source_slug} type="button" onClick={() => recruit(form.source_slug)} disabled={locked} className={`relative flex min-w-0 flex-col items-center rounded-2xl border p-3 text-center transition ${isRecruited ? 'border-emerald-300 bg-emerald-300/10 ring-1 ring-emerald-300/40' : 'border-white/10 bg-slate-900/90 hover:border-cyan-300 hover:bg-slate-800'} ${locked && !isRecruited ? 'opacity-55' : ''}`}>
                   {isRecruited && <span className="absolute right-2 top-2 rounded-full bg-emerald-300 px-2 py-1 text-[10px] font-black text-slate-950">已錄用</span>}
-                  <img src={form.sprite_url} alt={form.form_name_zh_tw} loading="lazy" className="h-28 w-28 object-contain"/>
+                  <img src={getRecruitSprite(form)} alt={form.form_name_zh_tw} loading="lazy" className="h-28 w-28 object-contain"/>
                   <span className="mt-1 text-[10px] text-slate-500">No. {String(form.national_dex).padStart(4, '0')}</span>
                   <span className="mt-1 line-clamp-2 min-h-10 text-sm font-bold">{form.form_name_zh_tw || form.species_name_zh_tw}</span>
                   <span className="mt-2 flex flex-wrap justify-center gap-1">
@@ -266,7 +277,7 @@ export function Pokedex({ mode = 'database' }: { mode?: 'database' | 'recruit' }
                         if (!form) return null;
                         const chosen = record.recruited === slug;
                         return <div key={slug} className={`relative flex flex-col items-center rounded-lg p-1 ${chosen ? 'bg-emerald-300/10 ring-1 ring-emerald-300/60' : 'bg-slate-950/70'}`}>
-                          <img src={form.sprite_url} alt="" loading="lazy" className="h-12 w-12 object-contain"/>
+                          <img src={getRecruitSprite(form)} alt="" loading="lazy" className="h-12 w-12 object-contain"/>
                           <span className="w-full truncate text-center text-[9px] text-slate-400">{form.form_name_zh_tw}</span>
                           {chosen && <span className="mt-0.5 text-[9px] font-bold text-emerald-300">錄用</span>}
                         </div>;
