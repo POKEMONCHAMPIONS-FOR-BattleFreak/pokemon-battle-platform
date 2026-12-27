@@ -30,6 +30,12 @@ type RecruitRecord = {
 const catalog = rawCatalog as unknown as { forms: CatalogForm[]; moves: CatalogEntry[]; abilities: CatalogEntry[]; learnsets: Record<string,string[]> };
 const STORAGE_KEY = 'champions-recruit-history-v2';
 const RECRUITED_KEY = 'champions-permanently-recruited-v1';
+const TOTAL_RECRUIT_COUNT_KEY = 'champions-recruit-total-count-v1';
+const TOTAL_DELETE_COUNT_KEY = 'champions-recruit-delete-count-v1';
+function readCounter(key: string): number {
+  try { const value = Number(localStorage.getItem(key) || 0); return Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0; }
+  catch { return 0; }
+}
 const FORM_SPECIFIC_SPRITE_DEX = new Set([128, 711, 876, 902]); // Tauros, Gourgeist, Indeedee, Basculegion
 function getRecruitSprite(form: CatalogForm & { base_slug?: string }): string {
   if (FORM_SPECIFIC_SPRITE_DEX.has(form.national_dex)) return form.sprite_url;
@@ -80,6 +86,8 @@ export function Pokedex({ mode = 'database' }: { mode?: 'database' | 'recruit' }
     [],
   );
   const [history, setHistory] = useState<RecruitRecord[]>(readHistory);
+  const [totalRecruitCount, setTotalRecruitCount] = useState(() => readCounter(TOTAL_RECRUIT_COUNT_KEY));
+  const [totalDeleteCount, setTotalDeleteCount] = useState(() => readCounter(TOTAL_DELETE_COUNT_KEY));
   const [permanentlyRecruited, setPermanentlyRecruited] = useState<string[]>(readRecruited);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -97,6 +105,8 @@ export function Pokedex({ mode = 'database' }: { mode?: 'database' | 'recruit' }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(0, 20)));
   }, [history]);
   useEffect(() => { localStorage.setItem(RECRUITED_KEY, JSON.stringify(permanentlyRecruited)); }, [permanentlyRecruited]);
+  useEffect(() => { localStorage.setItem(TOTAL_RECRUIT_COUNT_KEY, String(totalRecruitCount)); }, [totalRecruitCount]);
+  useEffect(() => { localStorage.setItem(TOTAL_DELETE_COUNT_KEY, String(totalDeleteCount)); }, [totalDeleteCount]);
 
   const currentRecord = history.find((record) => record.id === currentId) ?? null;
   const filteredRoster = useMemo(() => {
@@ -157,10 +167,12 @@ export function Pokedex({ mode = 'database' }: { mode?: 'database' | 'recruit' }
     ));
     const selected = roster.find(form => form.source_slug === slug);
     if (selected && isOneTimeRecruit(selected)) setPermanentlyRecruited(old => old.includes(slug) ? old : [...old, slug]);
+    setTotalRecruitCount((count) => count + 1);
   }
 
   function clearHistory() {
     if (!window.confirm('確定清除全部錄用紀錄？')) return;
+    setTotalDeleteCount((count) => count + 1);
     setHistory([]);
     setCurrentId(null);
     // Clearing recruitment history also resets once-only recruits to the pool.
@@ -184,9 +196,13 @@ export function Pokedex({ mode = 'database' }: { mode?: 'database' | 'recruit' }
             <h1 className="mt-2 text-3xl font-black md:text-4xl">寶可夢錄用模擬器</h1>
             <p className="mt-3 text-sm text-slate-400">依官方 M-D 錄用名單隨機介紹 10 個獨立項目，選擇 1 個錄用。</p>
           </div>
-          <button type="button" onClick={() => setHistoryOpen(true)} className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-slate-950/50 px-4 py-2.5 text-sm font-semibold hover:border-cyan-300">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="rounded-xl border border-emerald-300/20 bg-emerald-300/5 px-3 py-2 text-xs"><span className="text-slate-400">歷史總錄用次數</span><strong className="ml-2 tabular-nums text-emerald-300">{totalRecruitCount}</strong></div>
+            <div className="rounded-xl border border-rose-300/20 bg-rose-300/5 px-3 py-2 text-xs"><span className="text-slate-400">刪除次數</span><strong className="ml-2 tabular-nums text-rose-300">{totalDeleteCount}</strong></div>
+                      <button type="button" onClick={() => setHistoryOpen(true)} className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-slate-950/50 px-4 py-2.5 text-sm font-semibold hover:border-cyan-300">
             <History size={17} /> 錄用紀錄 <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs">{history.length}/20</span>
           </button>
+          </div>
         </div>
         <div className="relative mt-7 flex flex-wrap items-center gap-3">
           <button type="button" onClick={drawLineup} disabled={availableRoster.length === 0 || Boolean(currentRecord && !currentRecord.recruited)} className="inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-5 py-3 font-bold text-slate-950 transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-50">
