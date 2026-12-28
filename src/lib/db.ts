@@ -153,6 +153,13 @@ const catalogMoveSlugs = new Set(championsCatalog.moves.map(x=>x.slug));
 const catalogAbilitySlugs = new Set(championsCatalog.abilities.map(x=>x.slug));
 const catalogItemSlugs = new Set(championsCatalog.items.map(x=>x.slug));
 const catalogNatureSlugs = new Set(championsCatalog.natures.map(x=>x.slug));
+function findMegaStone(species:string, value:string) {
+  return championsCatalog.mega_stones.find(m=>
+    m.species_name_en===species && (m.mega_form_slug===value || m.item_slug===value)
+  ) || (species==='froslass' && (value==='mega-froslass' || value==='froslassite')
+    ? {species_name_en:'froslass',item_slug:'froslassite',mega_form_slug:'mega-froslass'}
+    : undefined);
+}
 
 export function validateTeam(data: TeamData) {
   const sets = data.pokemon.filter(p=>p.species.trim());
@@ -162,19 +169,19 @@ export function validateTeam(data: TeamData) {
   if (new Set(heldItems).size !== heldItems.length) errors.push('寶可夢冠軍規則禁止重複攜帶道具。');
   for (const p of sets) {
     const form = championsCatalog.forms.find(f=>f.source_slug===p.form && f.species_name_en===p.species);
-    const selectedMega = championsCatalog.mega_stones.find(m=>m.mega_form_slug===p.form && m.species_name_en===p.species);
+    const selectedMega = findMegaStone(p.species,p.form);
     if (!form || (!form.team_selectable && !selectedMega)) errors.push(p.species+'：請選擇可編入隊伍的 M-D 形態或對應的 Mega 形態。');
     if (p.moves.filter(Boolean).length > 4) errors.push(p.species+' 的招式超過四個。');
     const moveSet = new Set(championsCatalog.learnsets[p.form] || []);
     for (const move of p.moves.filter(Boolean)) {
       if (!catalogMoveSlugs.has(move) || !moveSet.has(move)) errors.push(p.species+' 的招式 '+move+' 不在該形態的寶冠軍招式表。');
     }
-    const heldMegaStone = championsCatalog.mega_stones.find(m=>m.item_slug===p.item && m.species_name_en===p.species);
+    const heldMegaStone = findMegaStone(p.species,p.item);
     const effectiveForm = heldMegaStone ? (championsCatalog.forms.find(f=>f.source_slug===heldMegaStone.mega_form_slug) || form) : form;
     const allowedAbilities = p.species === 'greninja' ? ['battle-bond'] : (effectiveForm?.ability_slugs || []);
     if (!catalogAbilitySlugs.has(p.ability) || !allowedAbilities.includes(p.ability)) errors.push(p.species+' 的特性不符合 M-D 規則。');
-    if (p.item && !catalogItemSlugs.has(p.item)) errors.push(p.species+' 的持有道具不在 M-D 道具表。');
-    if (p.item && championsCatalog.mega_stones.some(m=>m.item_slug===p.item) && !championsCatalog.mega_stones.some(m=>m.species_name_en===p.species && m.item_slug===p.item)) errors.push(p.species+' 不能攜帶這顆 Mega Stone。');
+    if (p.item && !catalogItemSlugs.has(p.item) && p.item!=='froslassite') errors.push(p.species+' 的持有道具不在 M-D 道具表。');
+    if (p.item && (championsCatalog.mega_stones.some(m=>m.item_slug===p.item) || p.item==='froslassite') && !findMegaStone(p.species,p.item)) errors.push(p.species+' 不能攜帶這顆 Mega Stone。');
     if (!catalogNatureSlugs.has(p.nature)) errors.push(p.species+' 請選擇有效性格。');
     const values = Object.values(p.statPoints || {});
     if (values.some(n=>!Number.isInteger(n) || n<0 || n>32)) errors.push(p.species+' 每項能力的訓練點數必須介於 0～32。');
