@@ -193,7 +193,35 @@ export function Teams() {
   if(!filled){setError('至少加入一隻寶可夢才能保存。');return;}
   setBusy(true);setError('');setNotice('');
   try{
-   const cleanSets=sets.map(p=>({...p,level:50 as const,teraType:undefined,evs:undefined,ivs:undefined}));
+   // Mega is a simulator-only preview. Persist the base species/form and its
+   // original ability so tournament registration never receives a Mega form.
+   // Mega Stones are also omitted because the saved competitive team is non-Mega.
+   const cleanSets=sets.map(p=>{
+    const selectedMega=catalog.mega_stones.find(m=>
+     m.species_name_en===p.species &&
+     (m.item_slug===p.item || m.mega_form_slug===p.form)
+    );
+    if(!selectedMega)return {...p,level:50 as const,teraType:undefined,evs:undefined,ivs:undefined};
+    const baseForm=catalog.forms.find(f=>
+     f.species_name_en===p.species &&
+     f.team_selectable &&
+     !megaFormSlugs.has(f.source_slug)
+    )||catalog.forms.find(f=>
+     f.species_name_en===p.species && !megaFormSlugs.has(f.source_slug)
+    );
+    const baseAbilities=baseForm?.ability_slugs||[];
+    const ability=baseAbilities.includes(p.ability)?p.ability:(baseAbilities[0]||p.ability);
+    return {
+     ...p,
+     form:baseForm?.source_slug||p.form,
+     item:'',
+     ability,
+     level:50 as const,
+     teraType:undefined,
+     evs:undefined,
+     ivs:undefined,
+    };
+   });
    const data:TeamData={pokemon:cleanSets};
    const validation=validateTeam(data);
    const id=await saveTeam(user.id,{id:selectedId||undefined,name,description,isPublic,data});
