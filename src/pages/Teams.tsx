@@ -76,6 +76,8 @@ export function Teams() {
  const [isPublic,setIsPublic]=useState(false);
  const [sets,setSets]=useState<PokemonSet[]>(Array.from({length:6},emptyPokemonSet));
  const [activeSlot,setActiveSlot]=useState(0);
+ // Mega preview is an explicit simulator mode; merely equipping a Mega Stone must not activate it.
+ const [megaPreviewSlots,setMegaPreviewSlots]=useState<Set<number>>(()=>new Set());
  const [showImport,setShowImport]=useState(false);
  const [showPokemonPicker,setShowPokemonPicker]=useState(false);
  const [pokemonQuery,setPokemonQuery]=useState('');
@@ -106,8 +108,8 @@ export function Teams() {
  const filteredForms=rosterForms.filter(f=>{const q=pokemonQuery.trim().toLowerCase();const text=[f.form_name_zh_tw,f.species_name_zh_tw,f.species_name_en,f.source_slug,String(f.national_dex)].join(' ').toLowerCase();const ts=[f.type_1,f.type_2].filter(Boolean) as string[];return (!q||text.includes(q))&&selectedTypes.every(t=>ts.includes(t))&&selectedAbilities.every(a=>f.ability_slugs.includes(a));});
  const activeForm=catalog.forms.find(f=>f.source_slug===active.form&&f.species_name_en===active.species);
  const activeMegaStone=catalog.mega_stones.find(x=>x.item_slug===active.item&&x.species_name_en===active.species);
- const battleForm=activeMegaStone?(catalog.forms.find(f=>f.source_slug===activeMegaStone.mega_form_slug)||activeForm):activeForm;
- const isMegaActive=Boolean(activeMegaStone&&battleForm?.source_slug===activeMegaStone.mega_form_slug);
+ const isMegaActive=Boolean(activeMegaStone&&megaPreviewSlots.has(activeSlot));
+ const battleForm=isMegaActive&&activeMegaStone?(catalog.forms.find(f=>f.source_slug===activeMegaStone.mega_form_slug)||activeForm):activeForm;
  const abilitySlugs=battleForm?(battleForm.species_name_en==='greninja'?['battle-bond']:battleForm.ability_slugs):[];
  const moveSlugs=active.form?(catalog.learnsets[active.form]||[]):[];
  const compatibleMegaStones=catalog.mega_stones.filter(x=>x.species_name_en===active.species);
@@ -126,7 +128,7 @@ export function Teams() {
 
  function newTeam() {
   setSelectedId(null);setName('新隊伍');setDescription('');setIsPublic(false);
-  setSets(Array.from({length:6},emptyPokemonSet));setActiveSlot(0);setError('');setNotice('');
+  setSets(Array.from({length:6},emptyPokemonSet));setActiveSlot(0);setMegaPreviewSlots(new Set());setError('');setNotice('');
  }
  function selectTeam(item:TeamItem) {
   setSelectedId(item.team.id);setName(item.team.name);setDescription(item.team.description||'');
@@ -134,7 +136,7 @@ export function Teams() {
   const data=item.latest?.team_data as TeamData|undefined;
   const next=(data?.pokemon||[]).slice(0,6).map(x=>normalizeSet(x));
   while(next.length<6)next.push(emptyPokemonSet());
-  setSets(next);setActiveSlot(0);setError('');setNotice('');
+  setSets(next);setActiveSlot(0);setMegaPreviewSlots(new Set());setError('');setNotice('');
  }
  function updateSlot<K extends keyof PokemonSet>(key:K,value:PokemonSet[K]) {
   setSets(prev=>prev.map((p,i)=>i===activeSlot?{...p,[key]:value}:p));
@@ -157,6 +159,7 @@ export function Teams() {
    const selectedStone=requiredMegaStone?.item_slug||'';
    const item=requiredMegaStone?selectedStone:
     (catalog.mega_stones.some(x=>x.item_slug===p.item)?'':p.item);
+   setMegaPreviewSlots(current=>{const next=new Set(current);next.delete(activeSlot);return next;});
    return {
     ...p,species:f.species_name_en,form:f.source_slug,
     item,
@@ -172,17 +175,15 @@ export function Teams() {
     ||catalog.mega_stones.find(x=>x.species_name_en===active.species);
    if(!stone)return;
    setSets(prev=>prev.map((p,i)=>i===activeSlot?{...p,item:stone.item_slug}:p));
+   setMegaPreviewSlots(current=>new Set(current).add(activeSlot));
   }else{
-   setSets(prev=>prev.map((p,i)=>{
-    if(i!==activeSlot)return p;
-    const baseForm=catalog.forms.find(f=>f.species_name_en===p.species&&f.team_selectable&&!megaFormSlugs.has(f.source_slug))
-     ||catalog.forms.find(f=>f.species_name_en===p.species&&!megaFormSlugs.has(f.source_slug));
-    return {...p,form:baseForm?.source_slug||p.form,item:''};
-   }));
+   setMegaPreviewSlots(current=>{const next=new Set(current);next.delete(activeSlot);return next;});
   }
  }
  function updateItem(value:string) {
-  setSets(prev=>prev.map((p,i)=>{if(i!==activeSlot)return p;const mega=catalog.mega_stones.find(x=>x.item_slug===value&&x.species_name_en===p.species);const target=mega?catalog.forms.find(f=>f.source_slug===mega.mega_form_slug):catalog.forms.find(f=>f.source_slug===p.form);const legalAbilities=target?.ability_slugs||[];return {...p,item:value,ability:legalAbilities.includes(p.ability)?p.ability:(legalAbilities[0]||'')};}));
+  // Held-item selection is independent from the Mega stat/ability preview.
+  // Never overwrite the user's explicitly selected base ability here.
+  setSets(prev=>prev.map((p,i)=>i===activeSlot?{...p,item:value}:p));
  }
  function updateMove(index:number,value:string) {
   setSets(prev=>prev.map((p,i)=>i===activeSlot?{...p,moves:p.moves.map((m,j)=>j===index?value:m)}:p));
@@ -193,9 +194,8 @@ export function Teams() {
   if(!filled){setError('至少加入一隻寶可夢才能保存。');return;}
   setBusy(true);setError('');setNotice('');
   try{
-   // Mega is a simulator-only preview. Persist the base species/form and its
-   // original ability so tournament registration never receives a Mega form.
-   // Mega Stones are also omitted because the saved competitive team is non-Mega.
+   // Mega preview affects calculations only. Save the base species/form and base ability,
+   // while preserving the equipped Mega Stone as the held item.
    const cleanSets=sets.map(p=>{
     const selectedMega=catalog.mega_stones.find(m=>
      m.species_name_en===p.species &&
