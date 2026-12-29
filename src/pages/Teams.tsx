@@ -152,6 +152,7 @@ export function Teams() {
  function chooseForm(slug:string) {
   const f=catalog.forms.find(x=>x.source_slug===slug);
   if(!f){updateSlot('species','');updateSlot('form','');return;}
+  setMegaPreviewSlots(current=>{const next=new Set(current);next.delete(activeSlot);return next;});
   setSets(prev=>prev.map((p,i)=>{
    if(i!==activeSlot)return p;
    // Selecting a Mega form must automatically equip its exclusive Mega Stone.
@@ -159,7 +160,6 @@ export function Teams() {
    const selectedStone=requiredMegaStone?.item_slug||'';
    const item=requiredMegaStone?selectedStone:
     (catalog.mega_stones.some(x=>x.item_slug===p.item)?'':p.item);
-   setMegaPreviewSlots(current=>{const next=new Set(current);next.delete(activeSlot);return next;});
    return {
     ...p,species:f.species_name_en,form:f.source_slug,
     item,
