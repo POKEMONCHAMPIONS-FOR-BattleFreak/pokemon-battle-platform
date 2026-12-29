@@ -91,7 +91,7 @@ export function Tournaments() {
       for(const result of values[0].data||[])resultMap[String(result.match_id)]=result as Record<string,unknown>;
       setResults(resultMap);setReports((values[1].data||[]) as Report[]);
     }else{setResults({});setReports([]);setTeamSnapshots({});}
-    const userIds=[...new Set(data.entries.flatMap(e=>[e.user_id,...(((e.submitted_team_snapshot as any)?.members||[]) as string[])]))];
+    const userIds=[...new Set([data.tournament.organizer_id,...data.entries.flatMap(e=>[e.user_id,...(((e.submitted_team_snapshot as any)?.members||[]) as string[])])])];
     if(userIds.length){
       const {data:people,error:profileError}=await getDb().rpc('get_tournament_player_names',{p_user_ids:userIds});
       if(profileError)throw new Error(explainDbError(profileError));
@@ -290,7 +290,7 @@ export function Tournaments() {
       <button onClick={()=>{setSelected(null);setBundle(null);setNotice('');}} className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white"><ChevronLeft size={17}/> 返回賽事列表</button>
       <section className="rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900 to-cyan-950/50 p-6">
         <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-semibold tracking-[0.2em] text-cyan-300">{formatName[tournament.format]}</p><h1 className="mt-2 text-3xl font-black">{tournament.name}</h1><p className="mt-2 max-w-2xl text-sm leading-7 text-slate-400">{tournament.description||'尚未新增賽事說明。'}</p></div><span className="rounded-lg border border-cyan-300/20 bg-cyan-300/10 px-3 py-2 text-sm text-cyan-200">{statusName[tournament.status]||tournament.status}</span></div>
-        <div className="mt-4 rounded-xl border border-white/10 bg-slate-950/40 px-3 py-2 text-xs text-slate-400">主辦方 ID：<span className="select-all font-mono text-cyan-200">{tournament.organizer_id}</span></div>
+        <div className="mt-4 rounded-xl border border-white/10 bg-slate-950/40 px-3 py-2 text-sm text-slate-400">主辦方：<span className="font-semibold text-cyan-200">{profiles[tournament.organizer_id]||"主辦方資料載入中"}</span></div>
         {isOrganizer&&<div className="mt-3 flex flex-wrap gap-2"><button onClick={beginEditTournament} className="rounded-lg border border-cyan-300/30 px-3 py-2 text-sm text-cyan-200 hover:bg-cyan-300/10">修改賽事設定</button><button onClick={handleDeleteTournament} disabled={busy} className="rounded-lg border border-rose-300/30 px-3 py-2 text-sm text-rose-200 hover:bg-rose-300/10 disabled:opacity-50">刪除賽事</button></div>}
         <div className="mt-5 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-slate-950/50 p-3"><Users size={17} className="text-cyan-300"/><div className="mt-2 text-2xl font-bold">{bundle.entries.length}</div><div className="text-xs text-slate-500">報名選手</div></div><div className="rounded-xl bg-slate-950/50 p-3"><Swords size={17} className="text-cyan-300"/><div className="mt-2 text-2xl font-bold">{currentRoundCount}</div><div className="text-xs text-slate-500">已建立輪次</div></div><div className="rounded-xl bg-slate-950/50 p-3"><Trophy size={17} className="text-cyan-300"/><div className="mt-2 text-2xl font-bold">{bundle.standings[0]?.rank??'—'}</div><div className="text-xs text-slate-500">目前第一名排名</div></div></div>
       </section>
