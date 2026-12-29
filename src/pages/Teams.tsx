@@ -214,7 +214,7 @@ export function Teams() {
     return {
      ...p,
      form:baseForm?.source_slug||p.form,
-     item:'',
+     item:selectedMega.item_slug,
      ability,
      level:50 as const,
      teraType:undefined,
