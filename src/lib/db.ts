@@ -176,9 +176,10 @@ export function validateTeam(data: TeamData) {
     for (const move of p.moves.filter(Boolean)) {
       if (!catalogMoveSlugs.has(move) || !moveSet.has(move)) errors.push(p.species+' 的招式 '+move+' 不在該形態的寶冠軍招式表。');
     }
-    const heldMegaStone = findMegaStone(p.species,p.item);
-    const effectiveForm = heldMegaStone ? (championsCatalog.forms.find(f=>f.source_slug===heldMegaStone.mega_form_slug) || form) : form;
-    const allowedAbilities = p.species === 'greninja' ? ['battle-bond'] : (effectiveForm?.ability_slugs || []);
+    // Team snapshots store the base form and its original ability.
+    // A held Mega Stone must not change the ability legality check: Mega ability
+    // is applied only during battle transformation / simulator preview.
+    const allowedAbilities = p.species === 'greninja' ? ['battle-bond'] : (form?.ability_slugs || []);
     if (!catalogAbilitySlugs.has(p.ability) || !allowedAbilities.includes(p.ability)) errors.push(p.species+' 的特性不符合 M-D 規則。');
     if (p.item && !catalogItemSlugs.has(p.item) && p.item!=='froslassite') errors.push(p.species+' 的持有道具不在 M-D 道具表。');
     if (p.item && (championsCatalog.mega_stones.some(m=>m.item_slug===p.item) || p.item==='froslassite') && !findMegaStone(p.species,p.item)) errors.push(p.species+' 不能攜帶這顆 Mega Stone。');
