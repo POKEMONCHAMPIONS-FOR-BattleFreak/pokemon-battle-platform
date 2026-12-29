@@ -17,6 +17,7 @@ function getMoveTraitText(move:Entry){
  const labels=Object.entries(moveTraitNames).filter(([key])=>mechanic.flags[key]).map(([,label])=>label);
  if(mechanic.recoil)labels.push('反作用力');
  if(mechanic.hasSecondary)labels.push(mechanic.secondaryChance===null?'附加效果':'附加效果 '+mechanic.secondaryChance+'%');
+ if(hasGuaranteedCritical(move))labels.push('必定命中要害');
  return labels;
 }
 function getEffectiveMoveType(move:Entry,ability:string){
@@ -37,6 +38,8 @@ const statKeys=['hp','atk','def','spa','spd','spe'] as const;
 type Stat=typeof statKeys[number];
 const statNames:Record<Stat,string>={hp:'HP',atk:'攻擊',def:'防禦',spa:'特攻',spd:'特防',spe:'速度'};
 const unsupportedDamageMoves=new Set(['fissure','sheer-cold','guillotine','horn-drill']);
+const guaranteedCriticalMoves=new Set(['storm-throw','wicked-blow','surging-strikes','frost-breath','flower-trick','zippy-zap']);
+const hasGuaranteedCritical=(move:Entry)=>guaranteedCriticalMoves.has(move.slug);
 const isDamageMove=(m:Entry)=>m.category!=='status'&&Number(m.power)>0&&!unsupportedDamageMoves.has(m.slug);
 const typeZh:Record<string,string>={normal:'一般',fire:'火',water:'水',electric:'電',grass:'草',ice:'冰',fighting:'格鬥',poison:'毒',ground:'地面',flying:'飛行',psychic:'超能力',bug:'蟲',rock:'岩石',ghost:'幽靈',dragon:'龍',dark:'惡',steel:'鋼',fairy:'妖精'};
 const typeColors:Record<string,string>=Object.fromEntries(Object.keys(typeZh).map(key=>[key,teraTypeColor(key)]));
@@ -95,6 +98,9 @@ function calcSpeed(side:Side,weather:string,terrain:string,tailwind:boolean) {
 function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,terrain:string,screen:string,helping:boolean,critical:boolean,friendGuard:boolean,battleFormat:'singles'|'doubles'='doubles') {
  const atkForm=getForm(attacker),defForm=getForm(defender),a=statsFor(attacker),d=statsFor(defender);
  const ability=attacker.ability, mechanic=getMoveMechanic(move), flags=mechanic.flags;
+ // Certain moves always land a critical hit; the manual toggle remains an
+ // additional way to model a critical hit for other moves.
+ const isCritical=critical||hasGuaranteedCritical(move);
  const moveType=getEffectiveMoveType(move,ability);
  const physical=move.category==='physical';const attackKey:Stat=physical?'atk':'spa';const defenseKey:Stat=physical?'def':'spd';
  let attack=Math.floor(a[attackKey]*stages(attacker.boost[attackKey]));
@@ -102,7 +108,7 @@ function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,t
  if(ability==='hustle'&&physical)attack=Math.floor(attack*1.5);
  if(ability==='guts'&&attacker.status!=='normal'&&physical)attack=Math.floor(attack*1.5);
  if(ability==='solar-power'&&!physical&&weather==='sun')attack=Math.floor(attack*1.5);
- let defense=Math.max(1,Math.floor(d[defenseKey]*stages(critical&&defender.boost[defenseKey]>0?0:defender.boost[defenseKey])));if(defender.item==='assault-vest'&&!physical)defense=Math.floor(defense*1.5);
+ let defense=Math.max(1,Math.floor(d[defenseKey]*stages(isCritical&&defender.boost[defenseKey]>0?0:defender.boost[defenseKey])));if(defender.item==='assault-vest'&&!physical)defense=Math.floor(defense*1.5);
  const power=Math.max(1,Number(move.power)||0);if(!move.power||move.category==='status')return {rolls:[],min:0,max:0,pctMin:0,pctMax:0,ko:'無直接傷害',effect:1};
  let base=Math.floor(Math.floor(Math.floor(2*50/5+2)*power*attack/defense)/50)+2;
  let modifier=1;
@@ -165,9 +171,9 @@ function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,t
  if(item==='griseous-orb'&&attacker.form.includes('giratina')&&['ghost','dragon'].includes(moveType||''))modifier*=1.2;
  const resistanceBerryTypes:Record<string,string>={ 'occa-berry':'fire','passho-berry':'water','wacan-berry':'electric','rindo-berry':'grass','yache-berry':'ice','chople-berry':'fighting','kebia-berry':'poison','shuca-berry':'ground','coba-berry':'flying','payapa-berry':'psychic','tanga-berry':'bug','charti-berry':'rock','kasib-berry':'ghost','haban-berry':'dragon','colbur-berry':'dark','babiri-berry':'steel','roseli-berry':'fairy','chilan-berry':'normal'};
  if(resistanceBerryTypes[defender.item]===moveType&&effectiveness(moveType||'normal',defForm)>1)modifier*=.5;
- if(screen!=='none'&&!critical){const screenModifier=battleFormat==='doubles'?2/3:.5;modifier*=screen==='reflect'&&physical?screenModifier:screen==='light'&&!physical?screenModifier:screen==='aurora'?screenModifier:1;}
+ if(screen!=='none'&&!isCritical){const screenModifier=battleFormat==='doubles'?2/3:.5;modifier*=screen==='reflect'&&physical?screenModifier:screen==='light'&&!physical?screenModifier:screen==='aurora'?screenModifier:1;}
  if(helping&&battleFormat==='doubles')modifier*=1.5;
- if(critical)modifier*=1.5;
+ if(isCritical)modifier*=1.5;
  const stab=[atkForm.type_1,atkForm.type_2].includes(moveType||'')?1.5:1;
  const effect=effectiveness(moveType||'normal',defForm);
  const rolls=Array.from({length:16},(_,i)=>Math.floor(Math.floor(base*stab*effect*modifier)*(.85+i*.01)));
