@@ -82,7 +82,7 @@ export function Pokedex({ mode = 'database' }: { mode?: 'database' | 'recruit' }
   // Database search includes Mega forms as independent searchable records;
   // the recruitment simulator intentionally remains limited to team_selectable forms.
   const databaseRoster = useMemo(
-    () => catalog.forms.filter((form) => form.team_selectable || form.source_slug.startsWith('mega-')),
+    () => catalog.forms.filter((form) => form.team_selectable || form.source_slug.startsWith('mega-') || (form.national_dex === 670 && /eternal|永恆之花|永恒之花/i.test([form.source_slug,form.form_name_zh_tw,form.species_name_zh_tw,form.species_name_en].join(' ')))),
     [],
   );
   const [history, setHistory] = useState<RecruitRecord[]>(readHistory);
