@@ -8,6 +8,13 @@ alter table public.pokemon_usage_snapshots
     check (rank_scope in ('all','high','tournament')),
   add column if not exists season text not null default 'M-D';
 
+alter table public.pokemon_usage_snapshots
+  drop constraint if exists pokemon_usage_snapshots_source_regulation_period_start_period_end_key;
+
+alter table public.pokemon_usage_snapshots
+  add constraint pokemon_usage_snapshots_dimension_period_key
+  unique (source, regulation, battle_format, rank_scope, season, period_start, period_end);
+
 create index if not exists usage_snapshots_dimensions_idx
   on public.pokemon_usage_snapshots(source, regulation, battle_format, rank_scope, season, period_end desc);
 
