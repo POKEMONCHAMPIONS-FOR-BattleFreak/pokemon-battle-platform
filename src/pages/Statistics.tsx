@@ -64,6 +64,10 @@ export function Statistics() {
  const sourceLabel=source==='public_online'?'公開線上賽事':'官方賽事';
  const pct=(n:number)=>Number(n||0).toFixed(1)+'%';
  const officialZhTW:Record<string,string>={
+  sneasler:"大狃拉",
+  primarina:"西獅海壬",
+  unburden:"輕裝",
+  eternal_flower_floette:"花葉蒂（永恆之花）",
   rillaboom:"轟擂金剛猩",
   basculegion:"幽尾玄魚",
   incineroar:"熾焰咆哮虎",
