@@ -63,7 +63,7 @@ export function Statistics() {
  const trends=currentRows.map(x=>({row:x,old:oldRows.get(x.pokemon_slug),delta:x.usage_rate-Number(oldRows.get(x.pokemon_slug)?.usage_rate??x.usage_rate)})).sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta));
  const sourceLabel=source==='public_online'?'公開線上賽事':'官方賽事';
  const pct=(n:number)=>Number(n||0).toFixed(1)+'%';
- const formatUsageValues=(input:unknown[])=>{
+ const formatUsageValues=(input:unknown[]):Array<{name:string;count:number|null}>=>{
   let values:unknown=input;
   if(typeof values==='string'){try{values=JSON.parse(values);}catch{return [values];}}
   if(!Array.isArray(values))return [];
