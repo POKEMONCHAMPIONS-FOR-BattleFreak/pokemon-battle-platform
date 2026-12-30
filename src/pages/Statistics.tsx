@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ChartNoAxesCombined, Medal, Swords, Users, Trophy, RefreshCw } from 'lucide-react';
+import { Medal, Swords, Users, Trophy, RefreshCw } from 'lucide-react';
 import { explainDbError, getDb } from '../lib/db';
 
-type StatCard={label:string;value:string|number;hint:string;icon:typeof Users};
 type Source='public_online'|'official';
 type ExternalSnapshot={id:string;period_start:string;period_end:string;tournament_count:number;team_count:number;battle_count:number;imported_at:string};
 type UsageRow={id:string;snapshot_id:string;pokemon_slug:string;pokemon_name_zh:string;pokemon_name_en:string|null;teams_used:number;usage_rate:number;usage_rank:number|null;common_items:unknown[];common_abilities:unknown[];common_moves:unknown[];common_partners:unknown[]};
