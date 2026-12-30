@@ -80,11 +80,8 @@ export function Tournaments() {
         setProfiles({});
       }else{
         setProfiles(Object.fromEntries((people||[]).map((x:Record<string,unknown>)=>[String(x.id),String(x.display_name||x.username||'選手')])));
-        const {data:avatarRows, error:avatarError}=await getDb().from('profiles').select('id,avatar_url').in('id',userIds);
-        if(avatarError){console.error('Unable to load tournament player avatars:',avatarError);setProfileAvatars({});}
-        else setProfileAvatars(Object.fromEntries((avatarRows||[]).filter((x:Record<string,unknown>)=>typeof x.avatar_url==='string'&&x.avatar_url).map((x:Record<string,unknown>)=>[String(x.id),String(x.avatar_url)])));
       }
-    }else {setProfiles({});setProfileAvatars({});}
+    }else {setProfiles({});}
     const stageIds=data.stages.map((s:{id:string})=>s.id);
     if(!stageIds.length){setRounds([]);setPairings([]);setResults({});setReports([]);setTeamSnapshots({});return;}
     const {data:r,error:re}=await getDb().from('tournament_rounds').select('*').in('stage_id',stageIds).order('round_number');
