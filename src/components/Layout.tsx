@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
+import { Menu, X, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { AuthDialog } from './AuthDialog';
 import { supabase } from '../lib/supabase';
@@ -28,13 +28,20 @@ export function Layout({ children }: { children: ReactNode }) {
   ];
   const [wallpaperIndex, setWallpaperIndex] = useState(0);
   const [profileDisplayName, setProfileDisplayName] = useState('');
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState('');
   useEffect(() => {
     let active = true;
-    if (!user || !supabase) { setProfileDisplayName(''); return; }
-    void supabase.from('profiles').select('display_name').eq('id', user.id).maybeSingle().then(({ data }) => {
-      if (active) setProfileDisplayName(String(data?.display_name || ''));
+    if (!user || !supabase) { setProfileDisplayName(''); setProfileAvatarUrl(''); return; }
+    void supabase.from('profiles').select('display_name,avatar_url').eq('id', user.id).maybeSingle().then(({ data }) => {
+      if (active) { setProfileDisplayName(String(data?.display_name || '')); setProfileAvatarUrl(String(data?.avatar_url || '')); }
     });
-    return () => { active = false; };
+    const refresh = (event:Event) => {
+      const detail=(event as CustomEvent<{avatarUrl?:string;displayName?:string}>).detail;
+      if(detail?.avatarUrl!==undefined)setProfileAvatarUrl(detail.avatarUrl);
+      if(detail?.displayName!==undefined)setProfileDisplayName(detail.displayName);
+    };
+    window.addEventListener('profile-updated',refresh);
+    return () => { active = false; window.removeEventListener('profile-updated',refresh); };
   }, [user?.id]);
   useEffect(() => {
     const timer = window.setInterval(() => setWallpaperIndex(index => (index + 1) % wallpapers.length), 18000);
@@ -43,7 +50,10 @@ export function Layout({ children }: { children: ReactNode }) {
   const displayName = profileDisplayName || user?.user_metadata?.username || user?.user_metadata?.display_name || '選手';
   const authControl = loading ? <span className="px-3 py-2 text-slate-500">載入中</span> : user ? (
     <div className="flex items-center gap-3">
-      <Link to="/profile" onClick={() => setMobileMenuOpen(false)} className="max-w-32 truncate text-cyan-200 hover:text-white" title="個人中心">{displayName}</Link>
+      <Link to="/profile" onClick={() => setMobileMenuOpen(false)} className="flex max-w-40 items-center gap-2 truncate text-cyan-200 hover:text-white" title="個人中心">
+        {profileAvatarUrl?<img src={profileAvatarUrl} alt="" className="h-8 w-8 shrink-0 rounded-full border border-cyan-300/40 object-cover"/>:<span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-800 text-cyan-200"><UserRound size={17}/></span>}
+        <span className="truncate">{displayName}</span>
+      </Link>
       <button onClick={() => void signOut()} className="rounded-lg border border-white/15 px-4 py-2 hover:border-cyan-300 hover:text-cyan-200">登出</button>
     </div>
   ) : <button onClick={() => { setAuthOpen(true); setMobileMenuOpen(false); }} className="rounded-lg border border-white/15 px-4 py-2 hover:border-cyan-300 hover:text-cyan-200">登入 / 註冊</button>;
