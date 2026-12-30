@@ -46,11 +46,25 @@ export default async function handler(req: Req, res: Res) {
   const queryToken = (req as any).query?.token;
   const cronAuthorized = Boolean(process.env.CRON_SECRET && token === `Bearer ${process.env.CRON_SECRET}`);
   const manualAuthorized = Boolean(process.env.MANUAL_STATISTICS_IMPORT_TOKEN && queryToken === process.env.MANUAL_STATISTICS_IMPORT_TOKEN);
-  if (!cronAuthorized && !manualAuthorized) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
   const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const publicKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  let signedInUserAuthorized = false;
+  if (token?.startsWith('Bearer ') && supabaseUrl && publicKey) {
+    try {
+      const authClient = createClient(supabaseUrl, publicKey, {
+        global: { headers: { Authorization: token } },
+        auth: { persistSession: false, autoRefreshToken: false }
+      });
+      const { data, error } = await authClient.auth.getUser();
+      signedInUserAuthorized = !error && Boolean(data.user);
+    } catch {
+      signedInUserAuthorized = false;
+    }
+  }
+  if (!cronAuthorized && !manualAuthorized && !signedInUserAuthorized) {
+    return res.status(401).json({ error: '請先登入平台帳號再執行匯入。' });
+  }
   if (!supabaseUrl || !serviceKey) {
     return res.status(503).json({ error: 'Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY environment variable.' });
   }
