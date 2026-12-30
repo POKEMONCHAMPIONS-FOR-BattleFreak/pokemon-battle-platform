@@ -14,7 +14,7 @@ type LocalStatCard={label:string;value:string|number;hint:string;icon:typeof Use
 export function Statistics() {
  const { user } = useAuth();
  const [source,setSource]=useState<Source>('public_online');
- const [tab,setTab]=useState<'usage'|'trends'|'events'|'local'>('usage');
+ const [tab,setTab]=useState<'usage'|'trends'|'events'|'local'|'topteams'>('usage');
  const [snapshots,setSnapshots]=useState<ExternalSnapshot[]>([]);
  const [usage,setUsage]=useState<UsageRow[]>([]);
  const [events,setEvents]=useState<ExternalEvent[]>([]);
