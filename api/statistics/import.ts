@@ -44,7 +44,9 @@ export default async function handler(req: Req, res: Res) {
   const auth = req.headers.authorization;
   const token = Array.isArray(auth) ? auth[0] : auth;
   const queryToken = (req as any).query?.token;
-  if (!process.env.CRON_SECRET || (token !== `Bearer ${process.env.CRON_SECRET}` && queryToken !== process.env.CRON_SECRET)) {
+  const cronAuthorized = Boolean(process.env.CRON_SECRET && token === `Bearer ${process.env.CRON_SECRET}`);
+  const manualAuthorized = Boolean(process.env.MANUAL_STATISTICS_IMPORT_TOKEN && queryToken === process.env.MANUAL_STATISTICS_IMPORT_TOKEN);
+  if (!cronAuthorized && !manualAuthorized) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
