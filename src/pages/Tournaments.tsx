@@ -83,7 +83,7 @@ export function Tournaments() {
       }
     }else {setProfiles({});}
     const stageIds=data.stages.map((s:{id:string})=>s.id);
-    if(!stageIds.length){setRounds([]);setPairings([]);setResults({});setReports([]);setTeamSnapshots({});return;}
+    if(!stageIds.length){setRounds([]);setPairings([]);setResults({});setReports([]);return;}
     const {data:r,error:re}=await getDb().from('tournament_rounds').select('*').in('stage_id',stageIds).order('round_number');
     if(re)throw new Error(explainDbError(re));
     const roundRows=(r||[]) as Round[];setRounds(roundRows);
@@ -97,17 +97,9 @@ export function Tournaments() {
       const values=await Promise.all([
         getDb().from('match_results').select('*').in('match_id',matchIds),
         getDb().from('match_reports').select('*').in('match_id',matchIds).eq('status','pending'),
-        getDb().from('match_team_snapshots').select('match_id,entry_id,team_data').in('match_id',matchIds),
       ]);
       if(values[0].error)throw new Error(explainDbError(values[0].error));
       if(values[1].error)throw new Error(explainDbError(values[1].error));
-      if(values[2].error)throw new Error(explainDbError(values[2].error));
-      const snapshotMap:Record<string,Snapshot[]>={};
-      for(const row of values[2].data||[]){
-        const matchId=String(row.match_id);
-        snapshotMap[matchId]=[...(snapshotMap[matchId]||[]),{entry_id:String(row.entry_id),team_data:row.team_data as TeamData}];
-      }
-      setTeamSnapshots(snapshotMap);
       const resultMap:Record<string,Record<string,unknown>>={};
       for(const result of values[0].data||[])resultMap[String(result.match_id)]=result as Record<string,unknown>;
       setResults(resultMap);setReports((values[1].data||[]) as Report[]);
