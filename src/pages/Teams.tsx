@@ -70,10 +70,6 @@ function normalizeSet(value:Partial<PokemonSet>):PokemonSet {
 export function Teams() {
  const {user}=useAuth();
  const [items,setItems]=useState<TeamItem[]>([]);
- const [publicQuery,setPublicQuery]=useState('');
- const [publicResults,setPublicResults]=useState<{owner:string;team:string;data:TeamData}[]>([]);
- const [publicBusy,setPublicBusy]=useState(false);
- const [publicError,setPublicError]=useState('');
  const [selectedId,setSelectedId]=useState<string|null>(null);
  const [name,setName]=useState('我的隊伍');
  const [description,setDescription]=useState('');
