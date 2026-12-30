@@ -6,7 +6,6 @@ import { emptyPokemonSet, explainDbError, getDb, loadTeams, saveTeam, validateTe
 import { evToStatPoints, parseShowdownTeam } from '../lib/showdown';
 import { TeraTypeIcon, teraTypeColor } from '../components/TeraTypeIcon';
 import rawCatalog from '../data/champions-md-catalog.json';
-import { PublicTeamSnapshot } from '../components/PublicTeamSnapshot';
 
 type TeamItem = Awaited<ReturnType<typeof loadTeams>>[number];
 type Form = {
@@ -131,29 +130,6 @@ export function Teams() {
  },[user]);
  useEffect(()=>{refresh().catch(e=>setError(e.message));},[refresh]);
 
- async function searchPublicTeams() {
-  const query=publicQuery.trim();
-  if(!query){setPublicResults([]);setPublicError('請輸入玩家暱稱。');return;}
-  setPublicBusy(true);setPublicError('');
-  try{
-   const {data:people,error:peopleError}=await getDb().from('profiles').select('*').or('username.ilike.%'+query+'%,display_name.ilike.%'+query+'%').limit(20);
-   if(peopleError)throw peopleError;
-   const ids=(people||[]).map((p:Record<string,unknown>)=>String(p.id));
-   if(!ids.length){setPublicResults([]);setPublicError('找不到符合的玩家。');return;}
-   const {data:teamsFound,error:teamsError}=await getDb().from('teams').select('id,name,owner_id').in('owner_id',ids).eq('is_public',true);
-   if(teamsError)throw teamsError;
-   const teamIds=(teamsFound||[]).map((t:Record<string,unknown>)=>String(t.id));
-   if(!teamIds.length){setPublicResults([]);setPublicError('找到玩家，但他目前沒有公開隊伍。');return;}
-   const {data:versions,error:versionsError}=await getDb().from('team_versions').select('team_id,team_data,version').in('team_id',teamIds).order('version',{ascending:false});
-   if(versionsError)throw versionsError;
-   const profileById=new Map((people||[]).map((p:Record<string,unknown>)=>[String(p.id),String(p.display_name||p.username||'玩家')]));
-   const latestByTeam=new Map<string,Record<string,unknown>>();
-   for(const v of versions||[])if(!latestByTeam.has(String(v.team_id)))latestByTeam.set(String(v.team_id),v as Record<string,unknown>);
-   setPublicResults((teamsFound||[]).flatMap((t:Record<string,unknown>)=>{const v=latestByTeam.get(String(t.id));return v?[{owner:profileById.get(String(t.owner_id))||'玩家',team:String(t.name),data:v.team_data as TeamData}]:[];}));
-   if(!teamsFound?.length)setPublicError('沒有可公開查看的隊伍。');
-  }catch(e){setPublicResults([]);setPublicError(e instanceof Error?e.message:'搜尋公開隊伍失敗。');}
-  finally{setPublicBusy(false);}
- }
  function newTeam() {
   setSelectedId(null);setName('新隊伍');setDescription('');setIsPublic(false);
   setSets(Array.from({length:6},emptyPokemonSet));setActiveSlot(0);setMegaPreviewSlots(new Set());setError('');setNotice('');
@@ -513,8 +489,7 @@ export function Teams() {
  return <div className="teams-editor grid gap-5 xl:grid-cols-[280px_minmax(0,1fr)]">
   <aside className="h-fit rounded-2xl border border-white/10 bg-slate-900 p-4">
    <div className="flex items-center justify-between"><h2 className="font-bold text-white">我的隊伍</h2><button onClick={newTeam} className="rounded-lg border border-white/10 p-2 text-cyan-200 hover:border-cyan-300" title="新增隊伍"><Plus size={17}/></button></div>
-   <div className="mt-4 rounded-xl border border-cyan-300/20 bg-slate-950/70 p-3"><h3 className="text-sm font-bold text-cyan-200">搜尋其他玩家隊伍</h3><p className="mt-1 text-xs text-slate-500">輸入玩家暱稱，僅顯示對方設為公開的隊伍。</p><div className="mt-2 flex gap-2"><input value={publicQuery} onChange={e=>setPublicQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void searchPublicTeams();}} placeholder="玩家暱稱" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-sm text-white"/><button onClick={()=>void searchPublicTeams()} disabled={publicBusy} className="rounded-lg bg-cyan-300 px-3 text-xs font-bold text-slate-950 disabled:opacity-50">{publicBusy?'搜尋中':'搜尋'}</button></div>{publicError&&<p className="mt-2 text-xs text-amber-200">{publicError}</p>}{publicResults.map((item,i)=><div key={i} className="mt-3 border-t border-white/10 pt-3"><p className="text-xs font-semibold text-white">{item.owner} · {item.team}</p><PublicTeamSnapshot teamData={item.data as any} title="查看公開隊伍完整配置"/></div>)}</div>
-   <div className="mt-4 space-y-2">
+    <div className="mt-4 space-y-2">
     {items.map(item=><button key={item.team.id} onClick={()=>selectTeam(item)} className={'w-full rounded-xl border p-3 text-left '+(selectedId===item.team.id?'border-cyan-300 bg-cyan-300/10':'border-white/10 bg-slate-950 hover:border-white/25')}>
      <span className="block truncate text-sm font-semibold text-white">{item.team.name}</span>
      <span className="mt-1 flex justify-between text-xs text-slate-500"><span>v{item.latest?.version??0} · {((item.latest?.team_data?.pokemon)||[]).filter(p=>p.species).length}/6</span><span>{item.team.is_public?'公開':'私人'}</span></span>
