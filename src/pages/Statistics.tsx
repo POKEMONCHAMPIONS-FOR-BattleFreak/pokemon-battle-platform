@@ -372,9 +372,9 @@ export function Statistics() {
    return {name:String(entry),rawName:String(entry),count:null};
   }).filter(x=>x.name!=='未知'||x.count!==null);
  };
- const usagePercent=(values:ReturnType<typeof formatUsageValues>,count:number|null)=>{
+ const usagePercent=(values:ReturnType<typeof formatUsageValues>,count:number|null,denominator?:number)=>{
   if(count===null)return null;
-  const total=values.reduce((sum,item)=>sum+(item.count??0),0);
+  const total=denominator??values.reduce((sum,item)=>sum+(item.count??0),0);
   return total>0?((count/total)*100).toFixed(1)+'%':null;
  };
  return <div className="space-y-6">
@@ -416,7 +416,7 @@ export function Statistics() {
                               {(label==='道具'||label==='隊友') ? <img src={label==='道具'?itemArtwork(entry.rawName):pokemonArtwork(entry.rawName)} alt="" loading="lazy" className="h-7 w-7 shrink-0 object-contain" onError={e=>{e.currentTarget.style.display='none';}}/> : null}
                               <span>{entry.name}</span>
                             </span>
-                            {entry.count!==null ? <span className="shrink-0 text-right text-slate-500">{entry.count} 次{usagePercent(formatUsageValues(value),entry.count)!==null&&<span className="ml-2 inline-block min-w-[3.5rem] text-cyan-300">{usagePercent(formatUsageValues(value),entry.count)}</span>}</span> : null}
+                            {entry.count!==null ? <span className="shrink-0 text-right text-slate-500">{entry.count} 次{usagePercent(formatUsageValues(value),entry.count,label==='隊友'?x.teams_used:undefined)!==null&&<span className="ml-2 inline-block min-w-[3.5rem] text-cyan-300">{usagePercent(formatUsageValues(value),entry.count,label==='隊友'?x.teams_used:undefined)}</span>}</span> : null}
                           </li>
                         ))}
                       </ul>
