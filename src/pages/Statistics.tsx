@@ -320,7 +320,27 @@ export function Statistics() {
  const normalizeLookup=(raw:string)=>raw.trim().toLowerCase().normalize('NFKD').replace(/[’']/g,"'").replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
  const catalogMatch=(raw:string)=>{
   const key=normalizeLookup(raw);
-  return catalogEntries.find(item=>[item.source_slug,item.slug,item.name_en,item.species_name_en,item.form_name_en,item.name].some(v=>typeof v==='string'&&(normalizeLookup(v)===key||v.trim().toLowerCase()===raw.trim().toLowerCase())));
+  const aliases:Record<string,string[]>={
+   tatsugiri_droopy_form:['tatsugiri_droopy','droopy_tatsugiri'],
+   alolan_ninetales:['ninetales_alola','ninetales_alolan'],
+   hisuian_arcanine:['arcanine_hisui'],
+   floette_eternal:['eternal_flower_floette','floette_eternal_flower']
+  };
+  const keys=[key,...(aliases[key]||[])];
+  const exact=catalogEntries.find(item=>{
+   const fields=[item.source_slug,item.slug,item.name_en,item.species_name_en,item.form_name_en,item.name];
+   const combined=[item.species_name_en,item.form_name_en].filter(v=>typeof v==='string'&&v.trim()).join(' ');
+   return [...fields,combined].some(v=>typeof v==='string'&&keys.includes(normalizeLookup(v)));
+  });
+  if(exact)return exact;
+  // Match form labels whose catalogue stores species and form separately.
+  const tokens=key.split('_').filter(Boolean);
+  if(tokens.length>1)return catalogEntries.find(item=>{
+   const values=[item.source_slug,item.slug,item.name_en,item.species_name_en,item.form_name_en,item.form_name_zh_tw].filter(v=>typeof v==='string').map(v=>normalizeLookup(v as string));
+   const haystack=values.join('_');
+   return tokens.every(token=>haystack.includes(token));
+  });
+  return undefined;
  };
  const translateOfficial=(raw:string)=>{
   const key=normalizeLookup(raw);const catalog=catalogMatch(raw);
