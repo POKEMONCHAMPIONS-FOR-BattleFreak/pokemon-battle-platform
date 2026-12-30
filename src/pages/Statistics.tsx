@@ -65,7 +65,7 @@ export function Statistics() {
  const pct=(n:number)=>Number(n||0).toFixed(1)+'%';
  const formatUsageValues=(input:unknown[]):Array<{name:string;count:number|null}>=>{
   let values:unknown=input;
-  if(typeof values==='string'){try{values=JSON.parse(values);}catch{return [values];}}
+  if(typeof values==='string'){try{values=JSON.parse(values);}catch{return [{name:values,count:null}];}}
   if(!Array.isArray(values))return [];
   return values.map((entry)=>{
    if(typeof entry==='string')return {name:entry,count:null};
