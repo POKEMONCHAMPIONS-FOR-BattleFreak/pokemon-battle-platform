@@ -74,7 +74,7 @@ export default async function handler(req: Req, res: Res) {
   const events = allEvents.filter(e => {
     const date = String(e.date || '').slice(0, 10);
     const format = String(e.format || '').toUpperCase();
-    return date >= START && date <= endDate && (format === 'M-D' || format === 'MD' || format === 'M-C' || format === 'MC');
+    return date >= START && date <= endDate && (format === 'M-D' || format === 'MD');
   }).slice(0, 20);
 
   let importedTeams = 0;
