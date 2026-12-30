@@ -43,7 +43,8 @@ export default async function handler(req: Req, res: Res) {
   }
   const auth = req.headers.authorization;
   const token = Array.isArray(auth) ? auth[0] : auth;
-  if (!process.env.CRON_SECRET || token !== `Bearer ${process.env.STATISTICS_IMPORT_SECRET}`) {
+  const queryToken = (req as any).query?.token;
+  if (!process.env.CRON_SECRET || (token !== `Bearer ${process.env.CRON_SECRET}` && queryToken !== process.env.CRON_SECRET)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
