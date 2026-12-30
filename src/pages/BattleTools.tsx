@@ -97,7 +97,7 @@ function calcSpeed(side:Side,weather:string,terrain:string,tailwind:boolean) {
 }
 function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,terrain:string,screen:string,helping:boolean,critical:boolean,friendGuard:boolean,battleFormat:'singles'|'doubles'='doubles') {
  const atkForm=getForm(attacker),defForm=getForm(defender),a=statsFor(attacker),d=statsFor(defender);
- const ability=attacker.ability, mechanic=getMoveMechanic(move), flags=mechanic.flags;
+ const ability=resolveAbilitySlug(attacker.ability), defenderAbility=resolveAbilitySlug(defender.ability), mechanic=getMoveMechanic(move), flags=mechanic.flags;
  // Certain moves always land a critical hit; the manual toggle remains an
  // additional way to model a critical hit for other moves.
  const isCritical=critical||hasGuaranteedCritical(move);
@@ -132,18 +132,18 @@ function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,t
  if(ability==='mega-launcher'&&flags.pulse)modifier*=1.5;
  if(ability==='punk-rock'&&flags.sound)modifier*=1.3;
  // 龐克搖滾同時使持有者受到的聲音招式傷害減半。
- if(defender.ability==='punk-rock'&&flags.sound)modifier*=.5;
+ if(defenderAbility==='punk-rock'&&flags.sound)modifier*=.5;
  // 防禦型特性：依招式屬性、類別及標籤套用減傷。
- if(defender.ability==='thick-fat'&&['fire','ice'].includes(moveType))modifier*=.5;
- if(defender.ability==='heatproof'&&moveType==='fire')modifier*=.5;
- if(defender.ability==='water-bubble'&&moveType==='fire')modifier*=.5;
- if(defender.ability==='ice-scales'&&!physical)modifier*=.5;
- if(defender.ability==='fluffy'){
+ if(defenderAbility==='thick-fat'&&['fire','ice'].includes(moveType))modifier*=.5;
+ if(defenderAbility==='heatproof'&&moveType==='fire')modifier*=.5;
+ if(defenderAbility==='water-bubble'&&moveType==='fire')modifier*=.5;
+ if(defenderAbility==='ice-scales'&&!physical)modifier*=.5;
+ if(defenderAbility==='fluffy'){
   if(flags.contact)modifier*=.5;
   if(moveType==='fire')modifier*=2;
  }
- if(['filter','solid-rock','prism-armor'].includes(defender.ability)&&effectiveness(moveType,defForm)>1)modifier*=.75;
- if(['multiscale','shadow-shield'].includes(defender.ability)&&defender.hp>=100)modifier*=.5;
+ if(['filter','solid-rock','prism-armor'].includes(defenderAbility)&&effectiveness(moveType,defForm)>1)modifier*=.75;
+ if(['multiscale','shadow-shield'].includes(defenderAbility)&&defender.hp>=100)modifier*=.5;
  if(friendGuard&&battleFormat==='doubles')modifier*=.75;
  if(ability==='sand-force'&&weather==='sand'&&['rock','ground','steel'].includes(moveType))modifier*=1.3;
  if(ability==='adaptability'&&[atkForm.type_1,atkForm.type_2].includes(moveType))modifier*=2/1.5;
@@ -156,10 +156,12 @@ function calculateDamage(attacker:Side,defender:Side,move:Entry,weather:string,t
  if(ability==='transistor'&&moveType==='electric')modifier*=1.3;
  if(ability==='dragon-maw'&&moveType==='dragon')modifier*=1.5;
  if(ability==='rocky-payload'&&moveType==='rock')modifier*=1.5;
- // Fairy Aura and Dark Aura boost matching moves; Aura Break reverses the aura effect.
- const hasMatchingAura=(moveType==='fairy'&&(ability==='fairy-aura'||defender.ability==='fairy-aura'))||
-  (moveType==='dark'&&(ability==='dark-aura'||defender.ability==='dark-aura'));
- if(hasMatchingAura)modifier*=((ability==='aura-break'||defender.ability==='aura-break')?0.75:4/3);
+ // Aura abilities affect every Pokemon on the field, regardless of which side owns the aura.
+ // Aura Break reverses the field-wide boost. Use the game's 1.33 modifier.
+ const auraAbilityPresent=(moveType==='fairy'&&(ability==='fairy-aura'||defenderAbility==='fairy-aura'))||
+  (moveType==='dark'&&(ability==='dark-aura'||defenderAbility==='dark-aura'));
+ const auraBreakPresent=ability==='aura-break'||defenderAbility==='aura-break';
+ if(auraAbilityPresent)modifier*=auraBreakPresent?0.75:1.33;
  if((['aerilate','pixilate','refrigerate','galvanize'].includes(ability)&&move.type==='normal')||(ability==='normalize'&&move.type!=='normal'))modifier*=1.2;
  const item=attacker.item;
  if(physical&&item==='choice-band')modifier*=1.5;
