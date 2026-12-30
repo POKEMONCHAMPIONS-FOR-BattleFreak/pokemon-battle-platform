@@ -72,7 +72,7 @@ export function Profile() {
   if(!user)return <section className="rounded-2xl border border-white/10 bg-slate-900 p-8"><h1 className="text-3xl font-black">帳號設定</h1><p className="mt-3 text-slate-400">請先登入。</p></section>;
 
   return <div className="mx-auto max-w-3xl space-y-6">
-    <div><p className="text-xs font-semibold tracking-[0.2em] text-cyan-300">PLAYER ACCOUNT</p><h1 className="mt-2 text-3xl font-black">選手帳號設定</h1><p className="mt-2 text-sm text-slate-400">管理公開資料及登入密碼。</p></div>
+    <div><p className="text-xs font-semibold tracking-[0.2em] text-cyan-300">PLAYER ACCOUNT</p><h1 className="mt-2 text-3xl font-black">個人中心</h1><p className="mt-2 text-sm text-slate-400">管理帳戶暱稱、公開資料及登入密碼。</p></div>
     {error&&<p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-200">{error}</p>}
     {notice&&<p role="status" className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm text-emerald-200">{notice}</p>}
     <section className="rounded-2xl border border-white/10 bg-slate-900 p-5">
@@ -80,7 +80,7 @@ export function Profile() {
       {loading?<p className="mt-4 text-sm text-slate-500">載入中…</p>:<div className="mt-4 space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm text-slate-400">選手 ID<input value={username} readOnly className="mt-1.5 w-full rounded-lg border border-white/10 bg-slate-950/60 px-3 py-2.5 text-slate-500"/></label>
-          <label className="text-sm text-slate-400">顯示名稱<input value={displayName} onChange={e=>setDisplayName(e.target.value)} maxLength={40} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white outline-none focus:border-cyan-300"/></label>
+          <label className="text-sm text-slate-400">帳戶暱稱<input value={displayName} onChange={e=>setDisplayName(e.target.value)} maxLength={40} className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white outline-none focus:border-cyan-300"/></label>
         </div>
         <label className="block text-sm text-slate-400">頭像網址（選填）<input value={avatarUrl} onChange={e=>setAvatarUrl(e.target.value)} placeholder="https://..." className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white outline-none focus:border-cyan-300"/></label>
         <label className="block text-sm text-slate-400">個人簡介<textarea rows={3} value={bio} onChange={e=>setBio(e.target.value)} maxLength={300} placeholder="介紹你的對戰風格或常用隊伍…" className="mt-1.5 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2.5 text-white outline-none focus:border-cyan-300"/></label>
