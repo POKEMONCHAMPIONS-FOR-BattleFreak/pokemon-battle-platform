@@ -42,17 +42,17 @@ button, a { transition: color 150ms ease, background-color 150ms ease, border-co
 .champions-range::-moz-range-thumb { width:13px; height:13px; border-radius:50%; background:#31c7ed; border:3px solid #eaf8ff; box-shadow:0 0 0 1px #168ab8; }
 .champions-range:focus-visible { outline:2px solid #31c7ed; outline-offset:4px; }
 
-/* Simple, crisp move-name label matching the neutral move buttons. */
+/* Crisp move-name label using the move's actual Pokémon type color. */
 .move-outline {
   display:inline-block;
   padding:2px 8px;
-  border:2px solid #020617;
+  border:2px solid rgba(255,255,255,.82);
   border-radius:6px;
-  background:#9ca3af;
-  color:#f8fafc;
+  background:var(--move-color,#9ca3af);
+  color:#fff;
   -webkit-text-stroke:0;
   paint-order:normal;
-  text-shadow:none;
+  text-shadow:0 1px 1px rgba(0,0,0,.45);
   line-height:1.45;
 }
 
