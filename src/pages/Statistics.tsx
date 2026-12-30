@@ -5,6 +5,8 @@ import { explainDbError, getDb } from '../lib/db';
 import { useAuth } from '../components/AuthProvider';
 
 type Source='public_online'|'official';
+type RankedTeam={rank:number;rating_value:number;team:{id:string;pokemon:string;form:string;item:string;type1:string;type2:string;terastal:string}[]};
+type RankedTeamsData={season:string;season_number:number;rule:string;teams:RankedTeam[];updated_at:string};
 type ExternalSnapshot={id:string;period_start:string;period_end:string;tournament_count:number;team_count:number;battle_count:number;imported_at:string};
 type UsageRow={id:string;snapshot_id:string;pokemon_slug:string;pokemon_name_zh:string;pokemon_name_en:string|null;teams_used:number;usage_rate:number;usage_rank:number|null;common_items:unknown[];common_abilities:unknown[];common_moves:unknown[];common_partners:unknown[]};
 type ExternalEvent={id:string;name:string;event_date:string;player_count:number;team_count:number;source_url:string|null};
@@ -19,6 +21,12 @@ export function Statistics() {
  const [cards,setCards]=useState<LocalStatCard[]>([]);
  const [top,setTop]=useState<{rank:number;name:string;points:number;wins:number}[]>([]);
  const [loading,setLoading]=useState(true); const [error,setError]=useState(''); const [importing,setImporting]=useState(false); const [importNotice,setImportNotice]=useState(''); const [expanded,setExpanded]=useState<string|null>(null);
+ const [rankedTeams,setRankedTeams]=useState<RankedTeamsData|null>(null);
+ const [rankedLoading,setRankedLoading]=useState(false);
+ const [rankedError,setRankedError]=useState('');
+ const [rankLimit,setRankLimit]=useState(100);
+ const [rankFormat,setRankFormat]=useState<'double'|'single'>('double');
+ const [rankSeason,setRankSeason]=useState(9);
  async function load(){
   setLoading(true);setError('');
   try{
@@ -57,6 +65,11 @@ export function Statistics() {
   }catch(e){setError(e instanceof Error?e.message:'外部賽事匯入失敗。');setImportNotice('匯入未完成；資料庫現有內容未被標示為成功。');}
   finally{setImporting(false);}
  }
+ useEffect(()=>{if(tab!=='topteams')return;let active=true;setRankedLoading(true);setRankedError('');
+  fetch('/api/statistics/top-teams?season='+rankSeason+'&format='+rankFormat,{headers:{Accept:'application/json'}})
+   .then(async r=>{const data=await r.json().catch(()=>({error:'資料來源回傳格式錯誤'}));if(!r.ok)throw new Error(data.error||('HTTP '+r.status));return data as RankedTeamsData;})
+   .then(data=>{if(active)setRankedTeams(data);}).catch(e=>{if(active)setRankedError(e instanceof Error?e.message:'高排名隊伍資料載入失敗');}).finally(()=>{if(active)setRankedLoading(false);});
+  return()=>{active=false;};},[tab,rankSeason,rankFormat]);
  useEffect(()=>{void load();},[source]);
  const current=snapshots[0],previous=snapshots[1];
  const currentRows=usage.filter(x=>x.snapshot_id===current?.id);
@@ -380,7 +393,7 @@ export function Statistics() {
  return <div className="space-y-6">
   <header className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold tracking-[.2em] text-cyan-300">COMPETITIVE DATA CENTER</p><h1 className="mt-2 text-3xl font-black">賽事統計</h1><p className="mt-2 text-sm text-slate-400">公開線上賽事與官方賽事分開統計，不混合計算。</p></div><button onClick={()=>void refreshExternalData()} disabled={loading||importing} className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm hover:border-cyan-300 disabled:opacity-50"><RefreshCw size={15} className={importing?"animate-spin":""}/>{importing?"正在匯入…":"更新資料"}</button></header>
   <div className="grid gap-3 sm:grid-cols-2">{(['public_online','official'] as Source[]).map(x=><button key={x} onClick={()=>setSource(x)} className={`rounded-xl border p-4 text-left ${source===x?'border-cyan-300 bg-cyan-300/10':'border-white/10 bg-slate-900'}`}><b>{x==='public_online'?'公開線上賽事':'官方賽事'}</b><p className="mt-1 text-xs text-slate-400">{x==='public_online'?'Limitless 等公開線上賽事平台':'Regional、International、World Championships'}</p></button>)}</div>
-  <nav className="flex flex-wrap gap-2">{([{id:'usage',label:'使用率排行'},{id:'trends',label:'環境變化'},{id:'events',label:'賽事結果'},{id:'local',label:'本站戰績'}] as const).map(x=><button key={x.id} onClick={()=>setTab(x.id)} className={`rounded-lg px-4 py-2 text-sm font-semibold ${tab===x.id?'bg-cyan-300 text-slate-950':'border border-white/10 bg-slate-900 text-slate-300'}`}>{x.label}</button>)}</nav>
+  <nav className="flex flex-wrap gap-2">{([{id:'usage',label:'使用率排行'},{id:'topteams',label:'高排名隊伍'},{id:'trends',label:'環境變化'},{id:'events',label:'賽事結果'},{id:'local',label:'本站戰績'}] as const).map(x=><button key={x.id} onClick={()=>setTab(x.id)} className={`rounded-lg px-4 py-2 text-sm font-semibold ${tab===x.id?'bg-cyan-300 text-slate-950':'border border-white/10 bg-slate-900 text-slate-300'}`}>{x.label}</button>)}</nav>
   {error&&<p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-200">{error}</p>}{importNotice&&<p role="status" aria-live="polite" className="rounded-xl border border-cyan-300/20 bg-cyan-300/5 p-3 text-sm text-cyan-100">{importNotice}</p>}
   {loading?<div className="rounded-xl border border-white/10 bg-slate-900 p-8 text-center text-slate-400">正在載入統計資料…</div>:tab==='local'?<><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{cards.map(c=>{const I=c.icon;return <article key={c.label} className="rounded-2xl border border-white/10 bg-slate-900 p-5"><I className="text-cyan-300"/><div className="mt-4 text-3xl font-black">{c.value}</div><b>{c.label}</b><p className="mt-1 text-xs text-slate-500">{c.hint}</p></article>})}</div><section className="rounded-2xl border border-white/10 bg-slate-900 p-5"><h2 className="font-bold">本站選手排名</h2>{top.length?<div className="mt-4 overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-slate-500"><th className="p-2">名次</th><th>選手</th><th>積分</th><th>勝場</th></tr></thead><tbody>{top.map((x,i)=><tr key={i} className="border-t border-white/5"><td className="p-2">{x.rank||i+1}</td><td>{x.name}</td><td>{x.points}</td><td>{x.wins}</td></tr>)}</tbody></table></div>:<p className="mt-3 text-sm text-slate-500">尚無已確認賽果。</p>}</section></>:<>
    <section className="rounded-2xl border border-white/10 bg-slate-900 p-4"><div className="flex flex-wrap justify-between gap-2"><div><h2 className="font-bold">{sourceLabel} · M-D</h2><p className="text-xs text-slate-400">{current?`統計期間：${current.period_start} – ${current.period_end}`:'尚未匯入統計快照'}</p></div><span className="text-xs text-slate-500">{current?`更新於 ${new Date(current.imported_at).toLocaleString('zh-TW')}`:'等待資料匯入'}</span></div>{current&&<div className="mt-3 grid grid-cols-3 gap-2">{[{n:current.tournament_count,l:'賽事'},{n:current.team_count,l:'隊伍'},{n:current.battle_count,l:'對戰'}].map(x=><div key={x.l} className="rounded-lg bg-slate-950 p-3"><b className="text-xl">{x.n.toLocaleString()}</b><p className="text-xs text-slate-500">{x.l}</p></div>)}</div>}</section>
@@ -429,6 +442,14 @@ export function Statistics() {
         )) : <NoData text="尚未匯入使用率快照；不會以模擬數字代替真實統計。"/>}
       </section>
     )}
+   {tab==='topteams'&&<section className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900">
+    <div className="border-b border-white/10 p-4"><b>高排名玩家隊伍資料</b><p className="mt-1 text-xs text-slate-400">來源：PokeDB 公開排名構築。這是收錄隊伍樣本，不代表所有高排名玩家。</p></div>
+    <div className="flex flex-wrap gap-2 border-b border-white/10 p-4">
+     <select value={rankSeason} onChange={e=>setRankSeason(Number(e.target.value))} className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm">{Array.from({length:9},(_,i)=>9-i).map(n=><option key={n} value={n}>M-{n} 賽季</option>)}</select>
+     <select value={rankFormat} onChange={e=>setRankFormat(e.target.value as 'double'|'single')} className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm"><option value="double">雙打</option><option value="single">單打</option></select>
+     <select value={rankLimit} onChange={e=>setRankLimit(Number(e.target.value))} className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm"><option value={10}>前 10 名</option><option value={50}>前 50 名</option><option value={100}>前 100 名</option><option value={300}>前 300 名</option><option value={1000}>前 1000 名</option></select>
+    </div>
+    {rankedLoading?<div className="p-8 text-center text-slate-400">正在取得高排名隊伍…</div>:rankedError?<div className="p-5 text-sm text-rose-300">{rankedError}</div>:rankedTeams?<><div className="border-b border-white/5 px-4 py-3 text-xs text-slate-400">資料賽季：{rankedTeams.season} · {rankedTeams.rule==='ダブル'?'雙打':'單打'} · {rankedTeams.teams.filter(t=>t.rank<=rankLimit).length} 份隊伍 · 來源更新：{rankedTeams.updated_at}</div>{rankedTeams.teams.filter(t=>t.rank<=rankLimit).sort((a,b)=>a.rank-b.rank).map(team=><article key={team.rank} className="border-b border-white/5 p-4"><div className="mb-3 flex items-center justify-between"><b>第 {team.rank} 名</b><span className="text-sm text-cyan-300">Rating {Number(team.rating_value).toFixed(3)}</span></div><div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{team.team.map(p=><div key={p.id} className="flex min-w-0 items-center gap-2 rounded-lg bg-slate-950 p-2"><div className="min-w-0"><b className="block truncate text-sm">{translateOfficial(p.pokemon)}{p.form&&p.form!==p.pokemon?'（'+p.form+'）':''}</b><span className="block truncate text-xs text-slate-400">{p.item||'未提供道具'}</span></div></div>)}</div><p className="mt-2 text-xs text-slate-500">此來源未提供招式、特性及能力分配；不計算這些欄位的使用率。</p></article>)}</>:<NoData text="此賽季尚無可用的公開隊伍資料。"/>}</>:null}
    {tab==='trends'&&<section className="rounded-2xl border border-white/10 bg-slate-900 p-4"><b>使用率週期變化</b><p className="text-xs text-slate-400">需要兩個統計期間才能計算升降幅。</p>{previous&&trends.length?trends.slice(0,40).map(x=><div key={x.row.id} className="flex justify-between gap-3 border-b border-white/5 py-3"><div><b>{x.row.pokemon_name_zh}</b><p className="text-xs text-slate-500">{pct(x.old?.usage_rate??x.row.usage_rate)} → {pct(x.row.usage_rate)}</p></div><b className={x.delta>0?'text-emerald-300':x.delta<0?'text-rose-300':'text-slate-400'}>{x.delta>0?'+':''}{x.delta.toFixed(1)} pp</b></div>):<NoData text="目前不足兩期資料，匯入下一期快照後即可比較。" />}</section>}
    {tab==='events'&&<section className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900"><div className="border-b border-white/10 p-4"><b>賽事結果</b></div>{events.length?events.map(x=><div key={x.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 p-4"><div><b>{x.name}</b><p className="text-xs text-slate-500">{x.event_date} · {x.player_count} 人 · {x.team_count} 隊</p></div>{x.source_url&&<a className="text-sm text-cyan-300" href={x.source_url} target="_blank" rel="noreferrer">查看原始賽事 ↗</a>}</div>):<NoData text="尚未匯入賽事與排名資料。" />}</section>}
   </>}
