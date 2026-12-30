@@ -33,7 +33,7 @@ function getEffectiveMoveType(move:Entry,ability:string){
  return original;
 }
 const catalog=rawCatalog as unknown as Catalog;
-const roster=catalog.forms.filter(x=>x.team_selectable||(x.national_dex===670&&/eternal|永恆之花|永恒之花/i.test([x.source_slug,x.form_name_zh_tw,x.species_name_zh_tw,x.species_name_en].join(' '))));
+const roster=catalog.forms.filter(x=>(x.team_selectable||(x.national_dex===670&&/eternal|永恆之花|永恒之花/i.test([x.source_slug,x.form_name_zh_tw,x.species_name_zh_tw,x.species_name_en].join(' '))))&&!((x.national_dex===671&&x.source_slug!=='florges')||(x.national_dex===869&&x.source_slug!=='alcremie')));
 const statKeys=['hp','atk','def','spa','spd','spe'] as const;
 type Stat=typeof statKeys[number];
 const statNames:Record<Stat,string>={hp:'HP',atk:'攻擊',def:'防禦',spa:'特攻',spd:'特防',spe:'速度'};
