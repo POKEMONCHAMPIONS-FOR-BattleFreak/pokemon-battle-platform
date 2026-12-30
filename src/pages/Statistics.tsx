@@ -5,15 +5,20 @@ import { explainDbError, getDb } from '../lib/db';
 import { useAuth } from '../components/AuthProvider';
 
 type Source='public_online'|'official';
+type BattleFormat='single'|'double';
+type RankScope='all'|'high'|'tournament';
 type RankedTeam={rank:number;rating_value:number;team:{id:string;pokemon:string;form:string;item:string;type1:string;type2:string;terastal:string}[]};
 type RankedTeamsData={season:string;season_number:number;rule:string;teams:RankedTeam[];updated_at:string};
-type ExternalSnapshot={id:string;period_start:string;period_end:string;tournament_count:number;team_count:number;battle_count:number;imported_at:string};
+type ExternalSnapshot={id:string;period_start:string;period_end:string;tournament_count:number;team_count:number;battle_count:number;imported_at:string;battle_format:BattleFormat;rank_scope:RankScope;season:string};
 type UsageRow={id:string;snapshot_id:string;pokemon_slug:string;pokemon_name_zh:string;pokemon_name_en:string|null;teams_used:number;usage_rate:number;usage_rank:number|null;common_items:unknown[];common_abilities:unknown[];common_moves:unknown[];common_partners:unknown[]};
 type ExternalEvent={id:string;name:string;event_date:string;player_count:number;team_count:number;source_url:string|null};
 type LocalStatCard={label:string;value:string|number;hint:string;icon:typeof Users};
 export function Statistics() {
  const { user } = useAuth();
  const [source,setSource]=useState<Source>('public_online');
+ const [battleFormat,setBattleFormat]=useState<BattleFormat>('double');
+ const [rankScope,setRankScope]=useState<RankScope>('tournament');
+ const [seasonFilter,setSeasonFilter]=useState('all');
  const [tab,setTab]=useState<'usage'|'trends'|'events'|'local'|'topteams'>('usage');
  const [snapshots,setSnapshots]=useState<ExternalSnapshot[]>([]);
  const [usage,setUsage]=useState<UsageRow[]>([]);
@@ -32,11 +37,11 @@ export function Statistics() {
   try{
    const db=getDb();
    const [sr,er]=await Promise.all([
-    db.from('pokemon_usage_snapshots').select('*').eq('source',source).eq('regulation','M-D').order('period_end',{ascending:false}).limit(2),
+    db.from('pokemon_usage_snapshots').select('*').eq('source',source).eq('regulation','M-D').eq('battle_format',battleFormat).eq('rank_scope',rankScope).order('period_end',{ascending:false}).limit(20),
     db.from('external_tournaments').select('id,name,event_date,player_count,team_count,source_url').eq('source',source).eq('regulation','M-D').order('event_date',{ascending:false}).limit(40)
    ]);
    if(sr.error)throw new Error(explainDbError(sr.error)); if(er.error)throw new Error(explainDbError(er.error));
-   const ss=(sr.data||[]) as ExternalSnapshot[];setSnapshots(ss);setEvents((er.data||[]) as ExternalEvent[]);
+   const availableSnapshots=(sr.data||[]) as ExternalSnapshot[];const ss=seasonFilter==='all'?availableSnapshots:availableSnapshots.filter(x=>x.season===seasonFilter);setSnapshots(ss.slice(0,2));setEvents((er.data||[]) as ExternalEvent[]);
    if(ss.length){const {data,error:e}=await db.from('pokemon_usage_rows').select('*').in('snapshot_id',ss.map(x=>x.id)).order('usage_rank',{ascending:true});if(e)throw new Error(explainDbError(e));setUsage((data||[]) as UsageRow[]);}else setUsage([]);
    const [t,tm,en,st]=await Promise.all([
     db.from('tournaments').select('id',{count:'exact',head:true}).eq('is_public',true),
@@ -70,7 +75,7 @@ export function Statistics() {
    .then(async r=>{const data=await r.json().catch(()=>({error:'資料來源回傳格式錯誤'}));if(!r.ok)throw new Error(data.error||('HTTP '+r.status));return data as RankedTeamsData;})
    .then(data=>{if(active)setRankedTeams(data);}).catch(e=>{if(active)setRankedError(e instanceof Error?e.message:'高排名隊伍資料載入失敗');}).finally(()=>{if(active)setRankedLoading(false);});
   return()=>{active=false;};},[tab,rankSeason,rankFormat]);
- useEffect(()=>{void load();},[source]);
+ useEffect(()=>{void load();},[source,battleFormat,rankScope,seasonFilter]);
  const current=snapshots[0],previous=snapshots[1];
  const currentRows=usage.filter(x=>x.snapshot_id===current?.id);
  const oldRows=new Map(usage.filter(x=>x.snapshot_id===previous?.id).map(x=>[x.pokemon_slug,x]));
@@ -396,12 +401,12 @@ export function Statistics() {
   <nav className="flex flex-wrap gap-2">{([{id:'usage',label:'使用率排行'},{id:'topteams',label:'高排名隊伍'},{id:'trends',label:'環境變化'},{id:'events',label:'賽事結果'},{id:'local',label:'本站戰績'}] as const).map(x=><button key={x.id} onClick={()=>setTab(x.id)} className={`rounded-lg px-4 py-2 text-sm font-semibold ${tab===x.id?'bg-cyan-300 text-slate-950':'border border-white/10 bg-slate-900 text-slate-300'}`}>{x.label}</button>)}</nav>
   {error&&<p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-200">{error}</p>}{importNotice&&<p role="status" aria-live="polite" className="rounded-xl border border-cyan-300/20 bg-cyan-300/5 p-3 text-sm text-cyan-100">{importNotice}</p>}
   {loading?<div className="rounded-xl border border-white/10 bg-slate-900 p-8 text-center text-slate-400">正在載入統計資料…</div>:tab==='local'?<><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{cards.map(c=>{const I=c.icon;return <article key={c.label} className="rounded-2xl border border-white/10 bg-slate-900 p-5"><I className="text-cyan-300"/><div className="mt-4 text-3xl font-black">{c.value}</div><b>{c.label}</b><p className="mt-1 text-xs text-slate-500">{c.hint}</p></article>})}</div><section className="rounded-2xl border border-white/10 bg-slate-900 p-5"><h2 className="font-bold">本站選手排名</h2>{top.length?<div className="mt-4 overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-slate-500"><th className="p-2">名次</th><th>選手</th><th>積分</th><th>勝場</th></tr></thead><tbody>{top.map((x,i)=><tr key={i} className="border-t border-white/5"><td className="p-2">{x.rank||i+1}</td><td>{x.name}</td><td>{x.points}</td><td>{x.wins}</td></tr>)}</tbody></table></div>:<p className="mt-3 text-sm text-slate-500">尚無已確認賽果。</p>}</section></>:<>
-   <section className="rounded-2xl border border-white/10 bg-slate-900 p-4"><div className="flex flex-wrap justify-between gap-2"><div><h2 className="font-bold">{sourceLabel} · M-D</h2><p className="text-xs text-slate-400">{current?`統計期間：${current.period_start} – ${current.period_end}`:'尚未匯入統計快照'}</p></div><span className="text-xs text-slate-500">{current?`更新於 ${new Date(current.imported_at).toLocaleString('zh-TW')}`:'等待資料匯入'}</span></div>{current&&<div className="mt-3 grid grid-cols-3 gap-2">{[{n:current.tournament_count,l:'賽事'},{n:current.team_count,l:'隊伍'},{n:current.battle_count,l:'對戰'}].map(x=><div key={x.l} className="rounded-lg bg-slate-950 p-3"><b className="text-xl">{x.n.toLocaleString()}</b><p className="text-xs text-slate-500">{x.l}</p></div>)}</div>}</section>
+   <section className="rounded-2xl border border-white/10 bg-slate-900 p-4"><div className="mb-4 grid gap-2 sm:grid-cols-3"><label className="text-xs text-slate-400">對戰模式<select value={battleFormat} onChange={e=>setBattleFormat(e.target.value as BattleFormat)} className="mt-1 block w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm text-white"><option value="single">單打</option><option value="double">雙打</option></select></label><label className="text-xs text-slate-400">統計族群<select value={rankScope} onChange={e=>setRankScope(e.target.value as RankScope)} className="mt-1 block w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm text-white"><option value="all">全階級排位</option><option value="high">高階級排位</option><option value="tournament">公開賽事隊伍樣本</option></select></label><label className="text-xs text-slate-400">賽季<select value={seasonFilter} onChange={e=>setSeasonFilter(e.target.value)} className="mt-1 block w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm text-white"><option value="all">所有可用賽季</option><option value="M-D">M-D</option></select></label></div><div className="flex flex-wrap justify-between gap-2"><div><h2 className="font-bold">{sourceLabel} · M-D</h2><p className="text-xs text-slate-400">{current?`統計期間：${current.period_start} – ${current.period_end}`:'尚未匯入統計快照'}</p></div><span className="text-xs text-slate-500">{current?`更新於 ${new Date(current.imported_at).toLocaleString('zh-TW')}`:'等待資料匯入'}</span></div>{current&&<div className="mt-3 grid grid-cols-3 gap-2">{[{n:current.tournament_count,l:'賽事'},{n:current.team_count,l:'隊伍'},{n:current.battle_count,l:'對戰'}].map(x=><div key={x.l} className="rounded-lg bg-slate-950 p-3"><b className="text-xl">{x.n.toLocaleString()}</b><p className="text-xs text-slate-500">{x.l}</p></div>)}</div>}</section>
     {tab==='usage'&&(
       <section className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900">
         <div className="border-b border-white/10 p-4">
           <b>寶可夢使用率排行</b>
-          <p className="text-xs text-slate-400">點選寶可夢可展開常見道具、特性、招式與隊友。</p>
+          <p className="text-xs text-slate-400">點選寶可夢可展開常見道具、特性、招式與隊友。資料依對戰模式、統計族群及賽季分開查詢。</p>
         </div>
         {currentRows.length ? currentRows.slice(0,60).map((x,i)=>(
           <div key={x.id} className="border-b border-white/5 p-3">
@@ -439,7 +444,7 @@ export function Statistics() {
               </div>
             )}
           </div>
-        )) : <NoData text="尚未匯入使用率快照；不會以模擬數字代替真實統計。"/>}
+        )) : <NoData text="這個條件目前沒有可用快照。現有 Limitless 匯入僅屬雙打公開賽事隊伍樣本，不會拿它冒充單打、全階級或高階級排位使用率。"/>}
       </section>
     )}
    {tab==='topteams'&&<section className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900">
@@ -453,7 +458,7 @@ export function Statistics() {
    {tab==='trends'&&<section className="rounded-2xl border border-white/10 bg-slate-900 p-4"><b>使用率週期變化</b><p className="text-xs text-slate-400">需要兩個統計期間才能計算升降幅。</p>{previous&&trends.length?trends.slice(0,40).map(x=><div key={x.row.id} className="flex justify-between gap-3 border-b border-white/5 py-3"><div><b>{x.row.pokemon_name_zh}</b><p className="text-xs text-slate-500">{pct(x.old?.usage_rate??x.row.usage_rate)} → {pct(x.row.usage_rate)}</p></div><b className={x.delta>0?'text-emerald-300':x.delta<0?'text-rose-300':'text-slate-400'}>{x.delta>0?'+':''}{x.delta.toFixed(1)} pp</b></div>):<NoData text="目前不足兩期資料，匯入下一期快照後即可比較。" />}</section>}
    {tab==='events'&&<section className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900"><div className="border-b border-white/10 p-4"><b>賽事結果</b></div>{events.length?events.map(x=><div key={x.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 p-4"><div><b>{x.name}</b><p className="text-xs text-slate-500">{x.event_date} · {x.player_count} 人 · {x.team_count} 隊</p></div>{x.source_url&&<a className="text-sm text-cyan-300" href={x.source_url} target="_blank" rel="noreferrer">查看原始賽事 ↗</a>}</div>):<NoData text="尚未匯入賽事與排名資料。" />}</section>}
   </>}
-  <p className="text-xs leading-5 text-slate-500">資料來源獨立保存：公開線上賽事（Limitless）與官方 VGC 賽事不會混合；本站舉辦的賽事另列。外部數據只在完成匯入後顯示。</p>
+  <p className="text-xs leading-5 text-slate-500">資料來源獨立保存：公開線上賽事（Limitless）與官方 VGC 賽事不會混合；單打、雙打、全階級、高階級與賽事樣本分開保存。本站舉辦的賽事另列。</p>
  </div>;
 }
 function NoData({text}:{text:string}){return <div className="p-8 text-center text-sm text-slate-400">{text}</div>;}
