@@ -372,6 +372,11 @@ export function Statistics() {
    return {name:String(entry),rawName:String(entry),count:null};
   }).filter(x=>x.name!=='未知'||x.count!==null);
  };
+ const usagePercent=(values:ReturnType<typeof formatUsageValues>,count:number|null)=>{
+  if(count===null)return null;
+  const total=values.reduce((sum,item)=>sum+(item.count??0),0);
+  return total>0?((count/total)*100).toFixed(1)+'%':null;
+ };
  return <div className="space-y-6">
   <header className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold tracking-[.2em] text-cyan-300">COMPETITIVE DATA CENTER</p><h1 className="mt-2 text-3xl font-black">賽事統計</h1><p className="mt-2 text-sm text-slate-400">公開線上賽事與官方賽事分開統計，不混合計算。</p></div><button onClick={()=>void refreshExternalData()} disabled={loading||importing} className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm hover:border-cyan-300 disabled:opacity-50"><RefreshCw size={15} className={importing?"animate-spin":""}/>{importing?"正在匯入…":"更新資料"}</button></header>
   <div className="grid gap-3 sm:grid-cols-2">{(['public_online','official'] as Source[]).map(x=><button key={x} onClick={()=>setSource(x)} className={`rounded-xl border p-4 text-left ${source===x?'border-cyan-300 bg-cyan-300/10':'border-white/10 bg-slate-900'}`}><b>{x==='public_online'?'公開線上賽事':'官方賽事'}</b><p className="mt-1 text-xs text-slate-400">{x==='public_online'?'Limitless 等公開線上賽事平台':'Regional、International、World Championships'}</p></button>)}</div>
@@ -411,7 +416,7 @@ export function Statistics() {
                               {(label==='道具'||label==='隊友') ? <img src={label==='道具'?itemArtwork(entry.rawName):pokemonArtwork(entry.rawName)} alt="" loading="lazy" className="h-7 w-7 shrink-0 object-contain" onError={e=>{e.currentTarget.style.display='none';}}/> : null}
                               <span>{entry.name}</span>
                             </span>
-                            {entry.count!==null ? <span className="shrink-0 text-slate-500">{entry.count} 次</span> : null}
+                            {entry.count!==null ? <span className="shrink-0 text-right text-slate-500">{entry.count} 次{usagePercent(formatUsageValues(value),entry.count)!==null&&<span className="ml-2 inline-block min-w-[3.5rem] text-cyan-300">{usagePercent(formatUsageValues(value),entry.count)}</span>}</span> : null}
                           </li>
                         ))}
                       </ul>
