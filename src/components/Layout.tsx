@@ -3,6 +3,7 @@ import { Link, NavLink } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { AuthDialog } from './AuthDialog';
+import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthProvider';
 
 const navItems = [
@@ -13,6 +14,7 @@ const navItems = [
   ['速度線', '/speed-line'],
   ['傷害計算器', '/damage-calculator'],
   ['統計', '/statistics'],
+  ['個人中心', '/profile'],
 ];
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -25,14 +27,23 @@ export function Layout({ children }: { children: ReactNode }) {
     'https://www.pokedigest.com/uploads/press-pokemon-champions.jpg',
   ];
   const [wallpaperIndex, setWallpaperIndex] = useState(0);
+  const [profileDisplayName, setProfileDisplayName] = useState('');
+  useEffect(() => {
+    let active = true;
+    if (!user || !supabase) { setProfileDisplayName(''); return; }
+    void supabase.from('profiles').select('display_name').eq('id', user.id).maybeSingle().then(({ data }) => {
+      if (active) setProfileDisplayName(String(data?.display_name || ''));
+    });
+    return () => { active = false; };
+  }, [user?.id]);
   useEffect(() => {
     const timer = window.setInterval(() => setWallpaperIndex(index => (index + 1) % wallpapers.length), 18000);
     return () => window.clearInterval(timer);
   }, []);
-  const displayName = user?.user_metadata?.username || user?.user_metadata?.display_name || '選手';
+  const displayName = profileDisplayName || user?.user_metadata?.username || user?.user_metadata?.display_name || '選手';
   const authControl = loading ? <span className="px-3 py-2 text-slate-500">載入中</span> : user ? (
     <div className="flex items-center gap-3">
-      <span className="max-w-32 truncate text-cyan-200" title={displayName}>{displayName}</span>
+      <Link to="/profile" onClick={() => setMobileMenuOpen(false)} className="max-w-32 truncate text-cyan-200 hover:text-white" title="個人中心">{displayName}</Link>
       <button onClick={() => void signOut()} className="rounded-lg border border-white/15 px-4 py-2 hover:border-cyan-300 hover:text-cyan-200">登出</button>
     </div>
   ) : <button onClick={() => { setAuthOpen(true); setMobileMenuOpen(false); }} className="rounded-lg border border-white/15 px-4 py-2 hover:border-cyan-300 hover:text-cyan-200">登入 / 註冊</button>;
