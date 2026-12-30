@@ -43,7 +43,7 @@ export default async function handler(req: Req, res: Res) {
   }
   const auth = req.headers.authorization;
   const token = Array.isArray(auth) ? auth[0] : auth;
-  if (!process.env.STATISTICS_IMPORT_SECRET || token !== `Bearer ${process.env.STATISTICS_IMPORT_SECRET}`) {
+  if (!process.env.CRON_SECRET || token !== `Bearer ${process.env.STATISTICS_IMPORT_SECRET}`) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -117,7 +117,7 @@ export default async function handler(req: Req, res: Res) {
     importedPlayers += dbStandings.length;
 
     for (const row of teamRows) {
-      const player = String(row.player || row.name || Math.random());
+      const player = String(row.player || row.name || `${id}-player-${teamRows.indexOf(row)}`);
       const team = collectPokemon(getTeamList(row));
       if (!team.length) continue;
       importedTeams++;
