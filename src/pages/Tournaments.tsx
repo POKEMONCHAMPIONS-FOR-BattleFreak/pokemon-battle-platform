@@ -32,7 +32,7 @@ export function Tournaments() {
   const [pairings,setPairings]=useState<Pairing[]>([]);
   const [results,setResults]=useState<Record<string,Record<string,unknown>>>({});
   const [profiles,setProfiles]=useState<Record<string,string>>({});
-  const [profileAvatars,setProfileAvatars]=useState<Record<string,string>>({});
+  const [teamSnapshots,setTeamSnapshots]=useState<Record<string,Snapshot[]>>({});
   const [reports,setReports]=useState<Report[]>([]);
   const [overrideRoundId,setOverrideRoundId]=useState<string|null>(null);
   const [overridePairs,setOverridePairs]=useState<OverrideRow[]>([]);
