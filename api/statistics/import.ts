@@ -155,9 +155,9 @@ export default async function handler(req: Req, res: Res) {
   const totalTeams = importedTeams;
   if (totalTeams > 0) {
     const { data: snapshot, error: snapError } = await db.from('pokemon_usage_snapshots').upsert({
-      source: 'public_online', regulation: 'M-D', period_start: START, period_end: endDate,
+      source: 'public_online', regulation: 'M-D', battle_format: 'double', rank_scope: 'tournament', season: 'M-D', period_start: START, period_end: endDate,
       tournament_count: events.length, team_count: totalTeams, battle_count: 0, imported_at: now.toISOString()
-    }, { onConflict: 'source,regulation,period_start,period_end' }).select('id').single();
+    }, { onConflict: 'source,regulation,battle_format,rank_scope,season,period_start,period_end' }).select('id').single();
     if (snapError) throw new Error(`Save usage snapshot: ${snapError.message}`);
     const rows = [...usage.entries()].map(([slug, s]) => ({
       snapshot_id: snapshot.id, pokemon_slug: slug, pokemon_name_zh: slug, pokemon_name_en: slug,
