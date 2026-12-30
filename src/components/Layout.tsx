@@ -65,7 +65,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <header className="site-header relative z-20 border-b border-white/10">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-5">
           <Link to="/" onClick={() => setMobileMenuOpen(false)} className="flex min-w-0 shrink items-center gap-2 font-bold tracking-wide">
-            <span className="text-lg font-black leading-tight text-white sm:text-xl">Pokémon<br className="sm:hidden"/> Champions</span>
+            <img src="https://archives.bulbagarden.net/media/upload/f/ff/Pok%C3%A9mon_Champions_logo.png" alt="Pokémon Champions" className="h-10 w-auto max-w-[190px] object-contain sm:h-12 sm:max-w-[230px]" />
             <span className="hidden border-l border-white/20 pl-3 text-xs font-bold tracking-[.18em] text-cyan-100 lg:block">BATTLE PLATFORM</span>
           </Link>
           <nav className="hidden items-center justify-end gap-3 text-sm text-slate-300 md:flex lg:gap-5">
