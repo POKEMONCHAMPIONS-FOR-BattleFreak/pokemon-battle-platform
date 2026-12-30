@@ -16,7 +16,7 @@ create table if not exists public.external_tournaments (
 create table if not exists public.external_tournament_standings (
   id uuid primary key default gen_random_uuid(),
   tournament_id text not null references public.external_tournaments(id) on delete cascade,
-  placing integer,
+  placement integer,
   player_name text not null,
   country_code text,
   wins integer not null default 0,
@@ -62,7 +62,7 @@ create table if not exists public.pokemon_usage_rows (
 create index if not exists external_tournaments_source_date_idx
   on public.external_tournaments(source, regulation, event_date desc);
 create index if not exists external_standings_event_rank_idx
-  on public.external_tournament_standings(tournament_id, placing);
+  on public.external_tournament_standings(tournament_id, placement);
 create index if not exists usage_snapshots_lookup_idx
   on public.pokemon_usage_snapshots(source, regulation, period_end desc);
 create index if not exists usage_rows_rank_idx
