@@ -8,7 +8,6 @@ import { createNextRound, createTournament, explainDbError, getDb, loadRulesets,
 type Detail = Awaited<ReturnType<typeof loadTournamentBundle>>;
 type Round = {id:string;round_number:number;status:string;stage_id:string};
 type Pairing = {id:string;round_id:string;match_id:string|null;entry_a:string|null;entry_b:string|null;pairing_status:string;pairing_order:number|null};
-type Snapshot = {entry_id:string;team_data:TeamData};
 type OverrideRow = {entry_a:string|null;entry_b:string|null;pairing_status:'paired'|'bye'};
 type Report = {id:string;match_id:string;reported_by:string;reported_winner_entry_id:string|null;reported_score_a:number|null;reported_score_b:number|null;report_note:string|null;status:string};
 const formatName:Record<string,string>={single_elimination:'單淘汰',swiss:'瑞士輪',swiss_then_single_elimination:'瑞士輪＋淘汰賽'};
@@ -32,7 +31,6 @@ export function Tournaments() {
   const [pairings,setPairings]=useState<Pairing[]>([]);
   const [results,setResults]=useState<Record<string,Record<string,unknown>>>({});
   const [profiles,setProfiles]=useState<Record<string,string>>({});
-  const [teamSnapshots,setTeamSnapshots]=useState<Record<string,Snapshot[]>>({});
   const [reports,setReports]=useState<Report[]>([]);
   const [overrideRoundId,setOverrideRoundId]=useState<string|null>(null);
   const [overridePairs,setOverridePairs]=useState<OverrideRow[]>([]);
@@ -103,7 +101,7 @@ export function Tournaments() {
       const resultMap:Record<string,Record<string,unknown>>={};
       for(const result of values[0].data||[])resultMap[String(result.match_id)]=result as Record<string,unknown>;
       setResults(resultMap);setReports((values[1].data||[]) as Report[]);
-    }else{setResults({});setReports([]);setTeamSnapshots({});}
+    }else{setResults({});setReports([]);}
   }
 
   useEffect(()=>{refreshList().catch(e=>setError(e.message));},[]);
