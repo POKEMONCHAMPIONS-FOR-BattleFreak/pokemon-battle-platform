@@ -227,7 +227,6 @@ export function Tournaments() {
   async function handleOrganizerAdvance(pair:Pairing,winnerEntryId:string) {
     if(!selected||!isOrganizer||!pair.match_id)return;
     const winner=entryLabel(winnerEntryId);
-    if(!window.confirm(`確認讓「${winner}」獲勝並晉級？`))return;
     setBusy(true);setError('');setNotice('');
     try{
       const {data:rpcData,error:rpcError}=await getDb().rpc('organizer_set_match_winner',{p_match_id:pair.match_id,p_winner_entry_id:winnerEntryId,p_reason:'主辦方指定晉級'});
