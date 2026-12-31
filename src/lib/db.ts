@@ -437,6 +437,65 @@ export async function createNextRound(tournamentId:string,stageId:string) {
   return {id:roundId,round_number:(lastRound?.round_number??0)+1};
 }
 
+export async function advanceEliminationRoundIncrementally(tournamentId:string,stageId:string) {
+  const db=getDb();
+  const {data:rounds,error:roundsError}=await db.from('tournament_rounds')
+    .select('id,round_number,status').eq('stage_id',stageId).order('round_number',{ascending:true});
+  if(roundsError) throw new Error(explainDbError(roundsError));
+  const orderedRounds=(rounds||[]) as {id:string;round_number:number;status:string}[];
+  if(!orderedRounds.length) return;
+  const previous=orderedRounds[orderedRounds.length-1];
+  const {data:previousPairs,error:previousError}=await db.from('round_pairings')
+    .select('id,match_id,entry_a,entry_b,pairing_status,pairing_order')
+    .eq('round_id',previous.id).order('pairing_order',{ascending:true});
+  if(previousError) throw new Error(explainDbError(previousError));
+  const source=(previousPairs||[]) as {id:string;match_id:string|null;entry_a:string|null;entry_b:string|null;pairing_status:string;pairing_order:number|null}[];
+  if(!source.length) return;
+  const matchIds=source.map(x=>x.match_id).filter(Boolean) as string[];
+  const resultMap=new Map<string,string>();
+  if(matchIds.length) {
+    const {data:results,error:resultsError}=await db.from('match_results')
+      .select('match_id,winner_entry_id').in('match_id',matchIds);
+    if(resultsError) throw new Error(explainDbError(resultsError));
+    for(const result of results||[]) if(result.winner_entry_id) resultMap.set(result.match_id,result.winner_entry_id);
+  }
+  const winnerFor=(pair:typeof source[number])=>{
+    if(pair.pairing_status==='bye') return pair.entry_a||pair.entry_b;
+    return pair.match_id?resultMap.get(pair.match_id)||null:null;
+  };
+  const nextNumber=previous.round_number+1;
+  let next=orderedRounds.find(x=>x.round_number===nextNumber);
+  if(!next) {
+    const {data,error}=await db.rpc('create_tournament_round',{p_stage_id:stageId,p_round_number:nextNumber});
+    if(error) throw new Error(explainDbError(error));
+    next={id:String(data),round_number:nextNumber,status:'pending'};
+  }
+  const {data:existing,error:existingError}=await db.from('round_pairings')
+    .select('pairing_order').eq('round_id',next.id).order('pairing_order',{ascending:true});
+  if(existingError) throw new Error(explainDbError(existingError));
+  const existingOrders=new Set((existing||[]).map(x=>Number(x.pairing_order)));
+  const ready:{entry_a:string;entry_b:string;pairing_status:'paired'}[]=[];
+  for(let i=0;i<source.length;i+=2) {
+    const left=winnerFor(source[i]);
+    const right=source[i+1]?winnerFor(source[i+1]):null;
+    const order=Math.floor(i/2)+1;
+    if(left&&right&&!existingOrders.has(order)) ready.push({entry_a:left,entry_b:right,pairing_status:'paired'});
+  }
+  for(const pairing of ready) {
+    const {error}=await db.rpc('publish_round_pairings',{p_round_id:next.id,p_pairings:[pairing]});
+    if(error) throw new Error(explainDbError(error));
+  }
+  const byeReady=source.length%2===1?winnerFor(source[source.length-1]):null;
+  if(byeReady) {
+    const order=Math.ceil(source.length/2);
+    if(!existingOrders.has(order)) {
+      const {error}=await db.rpc('publish_round_pairings',{p_round_id:next.id,p_pairings:[{entry_a:byeReady,entry_b:null,pairing_status:'bye'}]});
+      if(error) throw new Error(explainDbError(error));
+    }
+  }
+  return {roundId:next.id,created:ready.length};
+}
+
 export async function reportMatchResult(matchId:string,winnerEntryId:string|null,scoreA:number,scoreB:number,note:string) {
   const {data,error}=await getDb().rpc('report_match_result',{
     p_match_id:matchId,p_winner_entry_id:winnerEntryId,p_score_a:scoreA,p_score_b:scoreB,p_report_note:note||null,
