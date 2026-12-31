@@ -437,7 +437,7 @@ export async function createNextRound(tournamentId:string,stageId:string) {
   return {id:roundId,round_number:(lastRound?.round_number??0)+1};
 }
 
-export async function advanceEliminationRoundIncrementally(tournamentId:string,stageId:string,sourceRoundId:string) {
+export async function advanceEliminationRoundIncrementally(stageId:string,sourceRoundId:string) {
   const db=getDb();
   const {data:rounds,error:roundsError}=await db.from('tournament_rounds')
     .select('id,round_number,status').eq('stage_id',stageId).order('round_number',{ascending:true});
