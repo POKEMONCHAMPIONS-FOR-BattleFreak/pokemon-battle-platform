@@ -72,4 +72,48 @@ end;
 $$;
 
 grant execute on function public.set_elimination_bracket_winner(uuid,smallint,integer,uuid,uuid,uuid) to authenticated;
+create or replace function public.publish_elimination_bracket_pairings(
+  p_round_id uuid,
+  p_pairings jsonb
+) returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_tournament_id uuid;
+  v_organizer_id uuid;
+  v_stage_type text;
+  v_item jsonb;
+  v_count integer := 0;
+  v_order integer := 0;
+  v_a uuid;
+  v_b uuid;
+begin
+  if auth.uid() is null then raise exception 'Authentication required'; end if;
+  select t.id,t.organizer_id,s.stage_type::text into v_tournament_id,v_organizer_id,v_stage_type
+  from public.tournament_rounds r
+  join public.tournament_stages s on s.id=r.stage_id
+  join public.tournaments t on t.id=s.tournament_id
+  where r.id=p_round_id;
+  if v_tournament_id is null or v_stage_type <> 'single_elimination' then raise exception 'Single-elimination round not found'; end if;
+  if v_organizer_id <> auth.uid() and not public.has_role('admin') and not public.has_role('judge') then raise exception 'Only organizer, judge, or admin may publish bracket'; end if;
+  for v_item in select value from jsonb_array_elements(p_pairings)
+  loop
+    v_order := v_order + 1;
+    v_a := nullif(v_item->>'entry_a','')::uuid;
+    v_b := nullif(v_item->>'entry_b','')::uuid;
+    if v_a is null and v_b is null then continue; end if;
+    if v_a is not null and not exists(select 1 from public.tournament_entries where id=v_a and tournament_id=v_tournament_id) then raise exception 'Invalid bracket entry'; end if;
+    if v_b is not null and not exists(select 1 from public.tournament_entries where id=v_b and tournament_id=v_tournament_id) then raise exception 'Invalid bracket entry'; end if;
+    insert into public.round_pairings(round_id,match_id,entry_a,entry_b,pairing_status,pairing_order,pairing_source,winner_entry_id)
+    values(p_round_id,null,v_a,v_b,case when v_a is null or v_b is null then 'bye' else 'paired' end,v_order,'system',case when v_a is null then v_b when v_b is null then v_a else null end)
+    on conflict do nothing;
+    v_count := v_count + 1;
+  end loop;
+  update public.tournament_rounds set status='pairings_published' where id=p_round_id;
+  return v_count;
+end;
+$;
+grant execute on function public.publish_elimination_bracket_pairings(uuid,jsonb) to authenticated;
 commit;
