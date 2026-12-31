@@ -235,7 +235,7 @@ export function Tournaments() {
       await refreshDetail(selected);
       const {data:roundState,error:roundStateError}=await getDb().from('tournament_rounds').select('id,stage_id,round_number').eq('id',pair.round_id).single();
       if(roundStateError)throw new Error(explainDbError(roundStateError));
-      await advanceEliminationRoundIncrementally(selected,roundState.stage_id,pair.round_id);
+      await advanceEliminationRoundIncrementally(roundState.stage_id,pair.round_id);
       await refreshDetail(selected);
       setNotice('已保存晉級結果：'+winner);
     }catch(e){
