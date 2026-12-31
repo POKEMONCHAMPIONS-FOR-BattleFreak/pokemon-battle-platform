@@ -345,22 +345,28 @@ export function Tournaments() {
           <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs text-cyan-300">STAGE {String(stage.stage_order)}</p><h2 className="mt-1 text-xl font-bold">{String(stage.name)}</h2></div>{isOrganizer&&tournament.status!=='completed'&&<button onClick={()=>handleStartRound(String(stage.id))} disabled={busy||!!(latest&&latest.status!=='completed')} className="inline-flex items-center gap-2 rounded-lg bg-cyan-300 px-3 py-2 text-sm font-bold text-slate-950 disabled:opacity-50"><Plus size={15}/>{latest?'建立下一輪':'建立第一輪'}</button>}</div>
           {!stageRounds.length?<p className="mt-4 text-sm text-slate-500">尚未建立輪次。</p>:tournament.format==='single_elimination'?(()=>{const activeCount=bundle.entries.filter(entry=>entry.participation_status==='active').length;const totalRounds=Math.max(1,Math.ceil(Math.log2(Math.max(2,activeCount))));return <div className="mt-5 overflow-x-auto pb-5"><div className="flex min-w-max items-center rounded-xl border border-white/10 bg-slate-950/60 p-4">{Array.from({length:totalRounds},(_,idx)=>{const number=idx+1;const round=stageRounds.find(r=>r.round_number===number);const realPairs=round?pairings.filter(p=>p.round_id===round.id):[];const placeholderCount=Math.max(1,Math.ceil(Math.max(1,activeCount)/Math.pow(2,number)));const previousRound=stageRounds.find(r=>r.round_number===number-1);
 const previousPairs=previousRound?pairings.filter(p=>p.round_id===previousRound.id).sort((a,b)=>(a.pairing_order??0)-(b.pairing_order??0)):[];
-const projectedAdvancers=previousPairs.map(pair=>{
+const winnerForPair=(pair:any)=>{
   const result:Record<string,unknown>|undefined=pair.winner_entry_id?{winner_entry_id:pair.winner_entry_id}:pair.match_id?results[pair.match_id]:undefined;
   if(pair.pairing_status==='bye')return pair.entry_a||pair.entry_b;
   return (result?.winner_entry_id as string|null|undefined)||null;
+};
+// Keep the bracket tree's original slot positions. Never compact winners into
+// a new array: source pairings 1+2 feed next pairing 1, 3+4 feed next pairing 2.
+const projectedPairs=Array.from({length:Math.ceil(previousPairs.length/2)},(_,i)=>{
+  const left=previousPairs.find(pair=>(pair.pairing_order??0)===i*2+1);
+  const right=previousPairs.find(pair=>(pair.pairing_order??0)===i*2+2);
+  return {
+    id:'future-'+number+'-'+i,
+    round_id:round?.id||'',
+    stage_id:String(stage.id),
+    round_number:number,
+    pairing_order:i+1,
+    match_id:null,
+    entry_a:left?winnerForPair(left):null,
+    entry_b:right?winnerForPair(right):null,
+    pairing_status:'pending',
+  };
 });
-const projectedPairs=Array.from({length:Math.ceil(projectedAdvancers.length/2)},(_,i)=>({
-  id:'future-'+number+'-'+i,
-  round_id:round?.id||'',
-  stage_id:String(stage.id),
-  round_number:number,
-  pairing_order:i+1,
-  match_id:null,
-  entry_a:projectedAdvancers[i*2]||null,
-  entry_b:projectedAdvancers[i*2+1]||null,
-  pairing_status:'pending',
-}));
 const storedItems=round&&realPairs.length?realPairs:projectedPairs;
 const baseItems=number===1?storedItems:storedItems.map((pair:any,index:number)=>({
   ...pair,
