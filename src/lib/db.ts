@@ -465,7 +465,7 @@ export async function advanceEliminationRoundIncrementally(stageId:string,source
   const nextNumber=previous.round_number+1;
   let next=orderedRounds.find(x=>x.round_number===nextNumber);
   if(!next) {
-    const {data,error}=await db.rpc('create_tournament_round',{p_stage_id:stageId,p_round_number:nextNumber});
+    const {data,error}=await db.rpc('create_elimination_round_incrementally',{p_stage_id:stageId,p_round_number:nextNumber});
     if(error) throw new Error(explainDbError(error));
     next={id:String(data),round_number:nextNumber,status:'pending'};
   }
