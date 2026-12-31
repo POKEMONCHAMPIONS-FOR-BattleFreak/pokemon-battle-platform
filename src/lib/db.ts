@@ -264,7 +264,7 @@ export async function registerForTournament(tournamentId:string,userId:string,te
   return data as string;
 }
 
-export async function updateTournamentEntryTeam(tournamentId:string,userId:string,teamVersionId:string) {
+export async function updateTournamentEntryTeam(tournamentId:string,teamVersionId:string) {
   const db=getDb();
   const {data,error}=await db.rpc('update_tournament_entry_team',{
     p_tournament_id:tournamentId,
