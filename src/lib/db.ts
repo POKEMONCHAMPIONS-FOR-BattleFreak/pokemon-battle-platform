@@ -429,11 +429,19 @@ export async function createNextRound(tournamentId:string,stageId:string) {
     }));
   }
 
-  const {error:publishError}=await db.rpc('publish_round_pairings',{
-    p_round_id:roundId,
-    p_pairings:pairingInput,
-  });
-  if(publishError) throw new Error(explainDbError(publishError));
+  if(stage.stage_type==='single_elimination') {
+    const {error:publishError}=await db.rpc('publish_elimination_bracket_pairings',{
+      p_round_id:roundId,
+      p_pairings:pairingInput,
+    });
+    if(publishError) throw new Error(explainDbError(publishError));
+  } else {
+    const {error:publishError}=await db.rpc('publish_round_pairings',{
+      p_round_id:roundId,
+      p_pairings:pairingInput,
+    });
+    if(publishError) throw new Error(explainDbError(publishError));
+  }
   return {id:roundId,round_number:(lastRound?.round_number??0)+1};
 }
 
