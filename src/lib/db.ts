@@ -480,7 +480,8 @@ export async function advanceEliminationRoundIncrementally(tournamentId:string,s
     const left=winnerFor(source[i]);
     const right=source[i+1]?winnerFor(source[i+1]):null;
     const order=Math.floor(i/2)+1;
-    if(left&&right&&!existingOrders.has(order)) ready.push({entry_a:left,entry_b:right,pairing_status:'paired'});
+    if(!left||!right) break;
+    if(!existingOrders.has(order)) ready.push({entry_a:left,entry_b:right,pairing_status:'paired'});
   }
   for(const pairing of ready) {
     const {error}=await db.rpc('publish_round_pairings',{p_round_id:next.id,p_pairings:[pairing]});
