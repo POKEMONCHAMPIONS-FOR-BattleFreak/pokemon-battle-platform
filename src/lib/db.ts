@@ -437,14 +437,15 @@ export async function createNextRound(tournamentId:string,stageId:string) {
   return {id:roundId,round_number:(lastRound?.round_number??0)+1};
 }
 
-export async function advanceEliminationRoundIncrementally(tournamentId:string,stageId:string) {
+export async function advanceEliminationRoundIncrementally(tournamentId:string,stageId:string,sourceRoundId:string) {
   const db=getDb();
   const {data:rounds,error:roundsError}=await db.from('tournament_rounds')
     .select('id,round_number,status').eq('stage_id',stageId).order('round_number',{ascending:true});
   if(roundsError) throw new Error(explainDbError(roundsError));
   const orderedRounds=(rounds||[]) as {id:string;round_number:number;status:string}[];
   if(!orderedRounds.length) return;
-  const previous=orderedRounds[orderedRounds.length-1];
+  const previous=orderedRounds.find(x=>x.id===sourceRoundId);
+  if(!previous) throw new Error('找不到晉級來源輪次。');
   const {data:previousPairs,error:previousError}=await db.from('round_pairings')
     .select('id,match_id,entry_a,entry_b,pairing_status,pairing_order')
     .eq('round_id',previous.id).order('pairing_order',{ascending:true});
