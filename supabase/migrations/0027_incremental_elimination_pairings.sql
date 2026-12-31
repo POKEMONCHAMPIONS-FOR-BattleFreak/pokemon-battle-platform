@@ -105,3 +105,49 @@ $$;
 grant execute on function public.publish_elimination_pairing_incrementally(uuid,uuid,uuid,integer) to authenticated;
 
 commit;
+
+-- Unlike the standard round creator, this permits a fixed bracket round to
+-- receive matches while other matches in the feeder round are still pending.
+begin;
+create or replace function public.create_elimination_round_incrementally(
+  p_stage_id uuid,
+  p_round_number smallint
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_round_id uuid;
+  v_tournament_id uuid;
+  v_organizer_id uuid;
+  v_stage_type text;
+begin
+  if auth.uid() is null then raise exception 'Authentication required'; end if;
+  if p_round_number < 2 then raise exception 'Incremental rounds must follow the first round'; end if;
+  select t.id,t.organizer_id,s.stage_type::text
+    into v_tournament_id,v_organizer_id,v_stage_type
+  from public.tournament_stages s
+  join public.tournaments t on t.id=s.tournament_id
+  where s.id=p_stage_id;
+  if v_tournament_id is null then raise exception 'Tournament stage not found'; end if;
+  if v_stage_type <> 'single_elimination' then raise exception 'Only single elimination supports incremental rounds'; end if;
+  if v_organizer_id <> auth.uid() and not public.has_role('admin') and not public.has_role('judge') then
+    raise exception 'Only the organizer, judge, or admin may create a round';
+  end if;
+  select id into v_round_id from public.tournament_rounds
+  where stage_id=p_stage_id and round_number=p_round_number;
+  if v_round_id is not null then return v_round_id; end if;
+  insert into public.tournament_rounds(stage_id,round_number,status)
+  values(p_stage_id,p_round_number,'pending')
+  returning id into v_round_id;
+  update public.tournament_stages set status='ongoing'
+  where id=p_stage_id and status='pending';
+  update public.tournaments set status='ongoing',updated_at=now()
+  where id=v_tournament_id and status in ('registration','check_in');
+  return v_round_id;
+end;
+$$;
+grant execute on function public.create_elimination_round_incrementally(uuid,smallint) to authenticated;
+commit;
