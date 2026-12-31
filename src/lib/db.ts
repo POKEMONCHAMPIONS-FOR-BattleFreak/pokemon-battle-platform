@@ -480,7 +480,7 @@ export async function advanceEliminationRoundIncrementally(stageId:string,source
     const left=winnerFor(source[i]);
     const right=source[i+1]?winnerFor(source[i+1]):null;
     const order=Math.floor(i/2)+1;
-    if(!left||!right) break;
+    if(!left||!right) continue;
     if(!existingOrders.has(order)) ready.push({entry_a:left,entry_b:right,pairing_status:'paired'});
   }
   for(const pairing of ready) {
