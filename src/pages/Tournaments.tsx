@@ -352,12 +352,13 @@ const winnerForPair=(pair:any)=>{
 };
 // Keep the bracket tree's original slot positions. Never compact winners into
 // a new array: source pairings 1+2 feed next pairing 1, 3+4 feed next pairing 2.
-const projectedPairs=Array.from({length:Math.ceil(previousPairs.length/2)},(_,i)=>{
-  // previousPairs is already sorted by pairing_order. Use its array positions
-  // rather than assuming the database sequence starts at 1 (legacy rounds may
-  // use a different base or contain gaps).
-  const left=previousPairs[i*2];
-  const right=previousPairs[i*2+1];
+const maxPreviousOrder=previousPairs.reduce((max,pair)=>Math.max(max,pair.pairing_order||0),0);
+const projectedPairs=Array.from({length:Math.ceil(maxPreviousOrder/2)},(_,i)=>{
+  // Fixed bracket mapping: source pairing orders 2n-1 and 2n feed
+  // destination pairing n. Missing source rows remain empty slots; they
+  // must never cause later pairings to shift toward the front.
+  const left=previousPairs.find(pair=>pair.pairing_order===i*2+1);
+  const right=previousPairs.find(pair=>pair.pairing_order===i*2+2);
   return {
     id:'future-'+number+'-'+i,
     round_id:round?.id||'',
