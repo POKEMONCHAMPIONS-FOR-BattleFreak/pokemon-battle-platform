@@ -7,7 +7,7 @@ import { advanceEliminationRoundIncrementally, createNextRound, createTournament
 
 type Detail = Awaited<ReturnType<typeof loadTournamentBundle>>;
 type Round = {id:string;round_number:number;status:string;stage_id:string};
-type Pairing = {id:string;round_id:string;match_id:string|null;entry_a:string|null;entry_b:string|null;pairing_status:string;pairing_order:number|null};
+type Pairing = {id:string;round_id:string;match_id:string|null;entry_a:string|null;entry_b:string|null;pairing_status:string;pairing_order:number|null;winner_entry_id?:string|null;stage_id?:string;round_number?:number};
 type OverrideRow = {entry_a:string|null;entry_b:string|null;pairing_status:'paired'|'bye'};
 type Report = {id:string;match_id:string;reported_by:string;reported_winner_entry_id:string|null;reported_score_a:number|null;reported_score_b:number|null;report_note:string|null;status:string};
 const formatName:Record<string,string>={single_elimination:'單淘汰',swiss:'瑞士輪',swiss_then_single_elimination:'瑞士輪＋淘汰賽'};
@@ -225,46 +225,30 @@ export function Tournaments() {
     finally{setBusy(false);}
   }
   async function handleOrganizerAdvance(pair:Pairing,winnerEntryId:string) {
-    if(!selected||!isOrganizer)return;
-    const winner=entryLabel(winnerEntryId);
+    if(!selected||!isOrganizer||!bundle)return;
+    if(!pair.entry_a||!pair.entry_b||!pair.pairing_order)return;
+    const sourceRound=rounds.find(r=>r.id===pair.round_id);
+    const stageId=pair.stage_id||sourceRound?.stage_id||String(bundle.stages.find((s:any)=>s.id===sourceRound?.stage_id)?.id||'');
+    const roundNumber=pair.round_number||sourceRound?.round_number;
+    if(!stageId||!roundNumber){setError('無法辨識淘汰樹的位置。');return;}
     setBusy(true);setError('');setNotice('');
     try{
-      let matchId=pair.match_id;
-      let roundId=pair.round_id;
-      // A projected next-round pairing can be visible before its database match
-      // row exists. Materialize that fixed bracket slot on the first click.
-      if(!matchId){
-        if(!pair.entry_a||!pair.entry_b||!pair.pairing_order)throw new Error('這組對戰尚未湊齊兩位晉級者。');
-        if(!roundId){
-          if(!pair.stage_id||!pair.round_number)throw new Error('缺少下一輪資訊，無法建立對戰。');
-          const {data:roundData,error:roundError}=await getDb().rpc('create_elimination_round_incrementally',{p_stage_id:pair.stage_id,p_round_number:pair.round_number});
-          if(roundError)throw new Error(explainDbError(roundError));
-          roundId=String(roundData);
-        }
-        const {data:createData,error:createError}=await getDb().rpc('publish_elimination_pairing_incrementally',{
-          p_round_id:roundId,p_entry_a:pair.entry_a,p_entry_b:pair.entry_b,p_pairing_order:pair.pairing_order,
-        });
-        if(createError)throw new Error(explainDbError(createError));
-        if(!createData)throw new Error('建立第二輪對戰失敗，資料庫沒有回傳對戰編號。');
-        matchId=String(createData);
-      }
-      const {data:rpcData,error:rpcError}=await getDb().rpc('organizer_set_match_winner',{p_match_id:matchId,p_winner_entry_id:winnerEntryId,p_reason:'主辦方指定晉級'});
-      if(rpcError)throw new Error(explainDbError(rpcError));
-      if(!rpcData)throw new Error('資料庫沒有回傳晉級結果，請確認 organizer_set_match_winner RPC 是否已部署。');
+      const {error}=await getDb().rpc('set_elimination_bracket_winner',{
+        p_stage_id:stageId,
+        p_round_number:roundNumber,
+        p_pairing_order:pair.pairing_order,
+        p_entry_a:pair.entry_a,
+        p_entry_b:pair.entry_b,
+        p_winner_entry_id:winnerEntryId,
+      });
+      if(error)throw new Error(explainDbError(error));
       await refreshDetail(selected);
-      const {data:roundState,error:roundStateError}=await getDb().from('tournament_rounds').select('id,stage_id,round_number').eq('id',roundId).single();
-      if(roundStateError)throw new Error(explainDbError(roundStateError));
-      await advanceEliminationRoundIncrementally(roundState.stage_id,pair.round_id);
-      await refreshDetail(selected);
-      setNotice('已保存晉級結果：'+winner);
+      setNotice('已標記晉級者：'+entryLabel(winnerEntryId));
     }catch(e){
-      const message=e instanceof Error?e.message:'指定晉級選手失敗。';
-      setError(message);
-      window.alert('指定晉級失敗：'+message);
-      console.error('organizer_set_match_winner failed',e);
-    }
-    finally{setBusy(false);}
+      setError(e instanceof Error?e.message:'指定晉級選手失敗。');
+    }finally{setBusy(false);}
   }
+
   async function openPairingOverride(roundId:string) {
     const rows=pairings.filter(pair=>pair.round_id===roundId);
     setOverrideRoundId(roundId);
@@ -362,7 +346,7 @@ export function Tournaments() {
           {!stageRounds.length?<p className="mt-4 text-sm text-slate-500">尚未建立輪次。</p>:tournament.format==='single_elimination'?(()=>{const activeCount=bundle.entries.filter(entry=>entry.participation_status==='active').length;const totalRounds=Math.max(1,Math.ceil(Math.log2(Math.max(2,activeCount))));return <div className="mt-5 overflow-x-auto pb-5"><div className="flex min-w-max items-center rounded-xl border border-white/10 bg-slate-950/60 p-4">{Array.from({length:totalRounds},(_,idx)=>{const number=idx+1;const round=stageRounds.find(r=>r.round_number===number);const realPairs=round?pairings.filter(p=>p.round_id===round.id):[];const placeholderCount=Math.max(1,Math.ceil(Math.max(1,activeCount)/Math.pow(2,number)));const previousRound=stageRounds.find(r=>r.round_number===number-1);
 const previousPairs=previousRound?pairings.filter(p=>p.round_id===previousRound.id).sort((a,b)=>(a.pairing_order??0)-(b.pairing_order??0)):[];
 const projectedAdvancers=previousPairs.map(pair=>{
-  const result=pair.match_id?results[pair.match_id]:undefined;
+  const result=pair.winner_entry_id?{winner_entry_id:pair.winner_entry_id}:pair.match_id?results[pair.match_id]:undefined;
   if(pair.pairing_status==='bye')return pair.entry_a||pair.entry_b;
   return (result?.winner_entry_id as string|null|undefined)||null;
 });
@@ -383,7 +367,7 @@ const baseItems=number===1?storedItems:storedItems.map((pair:any,index:number)=>
   entry_a:pair.entry_a||projectedPairs[index]?.entry_a||null,
   entry_b:pair.entry_b||projectedPairs[index]?.entry_b||null,
 }));
-const items=Array.from({length:Math.max(placeholderCount,baseItems.length)},(_,i)=>baseItems[i]||({id:'future-'+number+'-'+i,entry_a:null,entry_b:null,pairing_status:'pending'} as any));return <div key={number} className="relative flex w-64 shrink-0 flex-col justify-around gap-4 border-r border-cyan-300/10 px-3" style={{minHeight:Math.max(240,placeholderCount*150)}}><div className="absolute left-3 right-3 top-0 flex items-center justify-between"><h3 className="font-semibold text-sm">{number===totalRounds?'冠軍戰':number===totalRounds-1?'準決賽':'第 '+number+' 輪'}</h3>{round&&<div className="flex items-center gap-2"><span className="text-[10px] text-slate-500">{round.status}</span>{isOrganizer&&round.status==='pairings_published'&&<button onClick={()=>openPairingOverride(round.id)} className="text-xs text-amber-200">調整</button>}</div>}</div><div className="mt-8 flex flex-1 flex-col justify-around gap-4">{items.map((pair:any)=>{const result=pair.match_id?results[pair.match_id]:undefined;const pending=!round;return <article key={pair.id} className={'relative rounded-xl border p-3 shadow-lg '+(pending?'border-dashed border-white/15 bg-slate-900/50':'border-white/10 bg-slate-900')}>{isOrganizer&&pair.pairing_status!=='bye'&&!result&&pair.entry_a&&pair.entry_b?<button disabled={busy} onClick={()=>handleOrganizerAdvance(pair,pair.entry_a!)} className="w-full rounded-lg border border-cyan-300/30 bg-slate-950 px-3 py-2 text-left text-sm hover:border-cyan-300 hover:bg-cyan-300/10 disabled:opacity-50">指定晉級：{entryLabel(pair.entry_a)}</button>:<div className={'rounded-lg px-3 py-2 text-sm '+((result?.winner_entry_id===pair.entry_a||(pair.pairing_status==='bye'&&!!pair.entry_a))?'border border-emerald-400/50 bg-emerald-400/10':'bg-slate-950')}>{pair.entry_a?entryLabel(pair.entry_a):'勝者待定'}</div>}<div className="my-1 px-3 text-[10px] text-slate-500">{pair.pairing_status==='bye'?'BYE · 自動晉級':'VS'}</div>{isOrganizer&&pair.pairing_status!=='bye'&&!result&&pair.entry_a&&pair.entry_b?<button disabled={busy} onClick={()=>handleOrganizerAdvance(pair,pair.entry_b!)} className="w-full rounded-lg border border-cyan-300/30 bg-slate-950 px-3 py-2 text-left text-sm hover:border-cyan-300 hover:bg-cyan-300/10 disabled:opacity-50">指定晉級：{entryLabel(pair.entry_b)}</button>:<div className={'rounded-lg px-3 py-2 text-sm '+((result?.winner_entry_id===pair.entry_b||(pair.pairing_status==='bye'&&!!pair.entry_b))?'border border-emerald-400/50 bg-emerald-400/10':'bg-slate-950')}>{pair.entry_b?entryLabel(pair.entry_b):'勝者待定'}</div>}{!pending&&<div className="mt-2 flex items-center justify-between text-xs text-slate-500">{pair.pairing_status==='bye'?<span className="font-semibold text-emerald-300">BYE · 自動晉級</span>:result?<span className="text-emerald-300">已確認 · {String(result.score_entry_a??'')}-{String(result.score_entry_b??'')}</span>:<span>{pair.match_id?'待主辦方判定':'待處理'}</span>}{pair.match_id&&!result&&myEntry&&(pair.entry_a===myEntry.id||pair.entry_b===myEntry.id)&&<button onClick={()=>{setReportTarget(pair);setWinnerId(pair.entry_a||'');}} className="text-cyan-300">回報賽果</button>}</div>}</article>;})}</div></div>;})}</div></div>;})():stageRounds.map(round=><div key={round.id} className="mt-4 rounded-xl border border-white/10 bg-slate-950/60 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">第 {round.round_number} 輪</h3><div className="flex items-center gap-2"><span className="text-xs text-slate-500">{round.status}</span>{isOrganizer&&round.status==='pairings_published'&&<button onClick={()=>openPairingOverride(round.id)} className="rounded border border-amber-300/30 px-2.5 py-1.5 text-xs text-amber-200 hover:border-amber-200">調整配對</button>}</div></div><div className="mt-3 space-y-2">{pairings.filter(p=>p.round_id===round.id).map(pair=><div key={pair.id} className="rounded-lg border border-white/5 bg-slate-900 px-3 py-3 text-sm"><div className="flex items-center gap-2"><span className="font-semibold">{entryLabel(pair.entry_a)}</span><span className="text-xs text-slate-600">VS</span><span className="font-semibold">{entryLabel(pair.entry_b)}</span>{pair.pairing_status==='bye'&&<span className="text-xs text-amber-200">BYE</span>}</div></div>)}</div></div>)}
+const items=Array.from({length:Math.max(placeholderCount,baseItems.length)},(_,i)=>baseItems[i]||({id:'future-'+number+'-'+i,round_id:round?.id||'',stage_id:String(stage.id),round_number:number,pairing_order:i+1,match_id:null,entry_a:null,entry_b:null,pairing_status:'pending'} as any));return <div key={number} className="relative flex w-64 shrink-0 flex-col justify-around gap-4 border-r border-cyan-300/10 px-3" style={{minHeight:Math.max(240,placeholderCount*150)}}><div className="absolute left-3 right-3 top-0 flex items-center justify-between"><h3 className="font-semibold text-sm">{number===totalRounds?'冠軍戰':number===totalRounds-1?'準決賽':'第 '+number+' 輪'}</h3>{round&&<div className="flex items-center gap-2"><span className="text-[10px] text-slate-500">{round.status}</span>{isOrganizer&&round.status==='pairings_published'&&<button onClick={()=>openPairingOverride(round.id)} className="text-xs text-amber-200">調整</button>}</div>}</div><div className="mt-8 flex flex-1 flex-col justify-around gap-4">{items.map((pair:any)=>{const result=pair.winner_entry_id?{winner_entry_id:pair.winner_entry_id}:pair.match_id?results[pair.match_id]:undefined;const pending=!round;return <article key={pair.id} className={'relative rounded-xl border p-3 shadow-lg '+(pending?'border-dashed border-white/15 bg-slate-900/50':'border-white/10 bg-slate-900')}>{isOrganizer&&pair.pairing_status!=='bye'&&!result&&pair.entry_a&&pair.entry_b?<button disabled={busy} onClick={()=>handleOrganizerAdvance(pair,pair.entry_a!)} className="w-full rounded-lg border border-cyan-300/30 bg-slate-950 px-3 py-2 text-left text-sm hover:border-cyan-300 hover:bg-cyan-300/10 disabled:opacity-50">指定晉級：{entryLabel(pair.entry_a)}</button>:<div className={'rounded-lg px-3 py-2 text-sm '+((result?.winner_entry_id===pair.entry_a||(pair.pairing_status==='bye'&&!!pair.entry_a))?'border border-emerald-400/50 bg-emerald-400/10':'bg-slate-950')}>{pair.entry_a?entryLabel(pair.entry_a):'勝者待定'}</div>}<div className="my-1 px-3 text-[10px] text-slate-500">{pair.pairing_status==='bye'?'BYE · 自動晉級':'VS'}</div>{isOrganizer&&pair.pairing_status!=='bye'&&!result&&pair.entry_a&&pair.entry_b?<button disabled={busy} onClick={()=>handleOrganizerAdvance(pair,pair.entry_b!)} className="w-full rounded-lg border border-cyan-300/30 bg-slate-950 px-3 py-2 text-left text-sm hover:border-cyan-300 hover:bg-cyan-300/10 disabled:opacity-50">指定晉級：{entryLabel(pair.entry_b)}</button>:<div className={'rounded-lg px-3 py-2 text-sm '+((result?.winner_entry_id===pair.entry_b||(pair.pairing_status==='bye'&&!!pair.entry_b))?'border border-emerald-400/50 bg-emerald-400/10':'bg-slate-950')}>{pair.entry_b?entryLabel(pair.entry_b):'勝者待定'}</div>}{!pending&&<div className="mt-2 flex items-center justify-between text-xs text-slate-500">{pair.pairing_status==='bye'?<span className="font-semibold text-emerald-300">BYE · 自動晉級</span>:result?<span className="text-emerald-300">已確認 · {String(result.score_entry_a??'')}-{String(result.score_entry_b??'')}</span>:<span>{pair.match_id?'待主辦方判定':'待處理'}</span>}{pair.match_id&&!result&&myEntry&&(pair.entry_a===myEntry.id||pair.entry_b===myEntry.id)&&<button onClick={()=>{setReportTarget(pair);setWinnerId(pair.entry_a||'');}} className="text-cyan-300">回報賽果</button>}</div>}</article>;})}</div></div>;})}</div></div>;})():stageRounds.map(round=><div key={round.id} className="mt-4 rounded-xl border border-white/10 bg-slate-950/60 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">第 {round.round_number} 輪</h3><div className="flex items-center gap-2"><span className="text-xs text-slate-500">{round.status}</span>{isOrganizer&&round.status==='pairings_published'&&<button onClick={()=>openPairingOverride(round.id)} className="rounded border border-amber-300/30 px-2.5 py-1.5 text-xs text-amber-200 hover:border-amber-200">調整配對</button>}</div></div><div className="mt-3 space-y-2">{pairings.filter(p=>p.round_id===round.id).map(pair=><div key={pair.id} className="rounded-lg border border-white/5 bg-slate-900 px-3 py-3 text-sm"><div className="flex items-center gap-2"><span className="font-semibold">{entryLabel(pair.entry_a)}</span><span className="text-xs text-slate-600">VS</span><span className="font-semibold">{entryLabel(pair.entry_b)}</span>{pair.pairing_status==='bye'&&<span className="text-xs text-amber-200">BYE</span>}</div></div>)}</div></div>)}
         </section>;
       })}
 
