@@ -3,7 +3,7 @@ import { CalendarDays, ChevronLeft, ClipboardCheck, Flag, Plus, RefreshCw, Sword
 import { useAuth } from '../components/AuthProvider';
 import { DuoRegistration } from '../components/DuoRegistration';
 import { PublicTeamSnapshot } from '../components/PublicTeamSnapshot';
-import { createNextRound, createTournament, explainDbError, getDb, loadRulesets, loadTeams, loadTournamentBundle, loadTournaments, registerForTournament, reportMatchResult, resolveMatchReport, validateTeam, type TeamData, type TournamentRecord } from '../lib/db';
+import { advanceEliminationRoundIncrementally, createNextRound, createTournament, explainDbError, getDb, loadRulesets, loadTeams, loadTournamentBundle, loadTournaments, registerForTournament, reportMatchResult, resolveMatchReport, validateTeam, type TeamData, type TournamentRecord } from '../lib/db';
 
 type Detail = Awaited<ReturnType<typeof loadTournamentBundle>>;
 type Round = {id:string;round_number:number;status:string;stage_id:string};
@@ -233,14 +233,10 @@ export function Tournaments() {
       if(rpcError)throw new Error(explainDbError(rpcError));
       if(!rpcData)throw new Error('資料庫沒有回傳晉級結果，請確認 organizer_set_match_winner RPC 是否已部署。');
       await refreshDetail(selected);
-      const {data:roundState,error:roundStateError}=await getDb().from('tournament_rounds').select('id,stage_id,status,round_number').eq('id',pair.round_id).single();
+      const {data:roundState,error:roundStateError}=await getDb().from('tournament_rounds').select('id,stage_id,round_number').eq('id',pair.round_id).single();
       if(roundStateError)throw new Error(explainDbError(roundStateError));
-      const activeCount=bundle.entries.filter(entry=>entry.participation_status==='active').length;
-      const totalRounds=Math.max(1,Math.ceil(Math.log2(Math.max(2,activeCount))));
-      if(roundState?.status==='completed'&&Number(roundState.round_number)<totalRounds){
-        await createNextRound(selected,roundState.stage_id);
-        await refreshDetail(selected);
-      }
+      await advanceEliminationRoundIncrementally(selected,roundState.stage_id,pair.round_id);
+      await refreshDetail(selected);
       setNotice('已保存晉級結果：'+winner);
     }catch(e){
       const message=e instanceof Error?e.message:'指定晉級選手失敗。';
