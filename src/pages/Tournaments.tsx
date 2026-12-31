@@ -230,10 +230,17 @@ export function Tournaments() {
     if(!window.confirm(`確認讓「${winner}」獲勝並晉級？`))return;
     setBusy(true);setError('');setNotice('');
     try{
-      const {error:rpcError}=await getDb().rpc('organizer_set_match_winner',{p_match_id:pair.match_id,p_winner_entry_id:winnerEntryId,p_reason:'主辦方指定晉級'});
+      const {data:rpcData,error:rpcError}=await getDb().rpc('organizer_set_match_winner',{p_match_id:pair.match_id,p_winner_entry_id:winnerEntryId,p_reason:'主辦方指定晉級'});
       if(rpcError)throw new Error(explainDbError(rpcError));
-      await refreshDetail(selected);setNotice('主辦方已確認勝者，賽果正式保存。');
-    }catch(e){setError(e instanceof Error?e.message:'指定晉級選手失敗。');}
+      if(!rpcData)throw new Error('資料庫沒有回傳晉級結果，請確認 organizer_set_match_winner RPC 是否已部署。');
+      await refreshDetail(selected);
+      setNotice('已保存晉級結果：'+winner);
+    }catch(e){
+      const message=e instanceof Error?e.message:'指定晉級選手失敗。';
+      setError(message);
+      window.alert('指定晉級失敗：'+message);
+      console.error('organizer_set_match_winner failed',e);
+    }
     finally{setBusy(false);}
   }
   async function openPairingOverride(roundId:string) {
