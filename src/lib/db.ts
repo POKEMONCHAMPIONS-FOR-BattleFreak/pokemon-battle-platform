@@ -60,6 +60,8 @@ export type TournamentRecord = {
   playoff_cut: number | null;
   best_of: number;
   is_public: boolean;
+  allow_team_changes_during_event?: boolean;
+  team_visibility_open?: boolean;
   [key: string]: unknown;
 };
 export type TournamentEntry = {
@@ -255,6 +257,16 @@ export async function registerForTournament(tournamentId:string,userId:string,te
   }
 
   const {data,error}=await db.rpc('register_tournament_entry',{
+    p_tournament_id:tournamentId,
+    p_team_version_id:teamVersionId,
+  });
+  if(error) throw new Error(explainDbError(error));
+  return data as string;
+}
+
+export async function updateTournamentEntryTeam(tournamentId:string,userId:string,teamVersionId:string) {
+  const db=getDb();
+  const {data,error}=await db.rpc('update_tournament_entry_team',{
     p_tournament_id:tournamentId,
     p_team_version_id:teamVersionId,
   });
