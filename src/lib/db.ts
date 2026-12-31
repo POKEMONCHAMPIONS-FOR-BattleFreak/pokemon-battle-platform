@@ -443,15 +443,14 @@ export async function advanceEliminationRoundIncrementally(stageId:string,source
     .select('id,round_number,status').eq('stage_id',stageId).order('round_number',{ascending:true});
   if(roundsError) throw new Error(explainDbError(roundsError));
   const orderedRounds=(rounds||[]) as {id:string;round_number:number;status:string}[];
-  if(!orderedRounds.length) return;
   const previous=orderedRounds.find(x=>x.id===sourceRoundId);
   if(!previous) throw new Error('找不到晉級來源輪次。');
   const {data:previousPairs,error:previousError}=await db.from('round_pairings')
-    .select('id,match_id,entry_a,entry_b,pairing_status,pairing_order')
+    .select('match_id,entry_a,entry_b,pairing_status,pairing_order')
     .eq('round_id',previous.id).order('pairing_order',{ascending:true});
   if(previousError) throw new Error(explainDbError(previousError));
-  const source=(previousPairs||[]) as {id:string;match_id:string|null;entry_a:string|null;entry_b:string|null;pairing_status:string;pairing_order:number|null}[];
-  if(!source.length) return;
+  const source=(previousPairs||[]) as {match_id:string|null;entry_a:string|null;entry_b:string|null;pairing_status:string;pairing_order:number|null}[];
+  if(!source.length) return {created:0};
   const matchIds=source.map(x=>x.match_id).filter(Boolean) as string[];
   const resultMap=new Map<string,string>();
   if(matchIds.length) {
@@ -460,10 +459,9 @@ export async function advanceEliminationRoundIncrementally(stageId:string,source
     if(resultsError) throw new Error(explainDbError(resultsError));
     for(const result of results||[]) if(result.winner_entry_id) resultMap.set(result.match_id,result.winner_entry_id);
   }
-  const winnerFor=(pair:typeof source[number])=>{
-    if(pair.pairing_status==='bye') return pair.entry_a||pair.entry_b;
-    return pair.match_id?resultMap.get(pair.match_id)||null:null;
-  };
+  const winnerFor=(pair:typeof source[number])=>pair.pairing_status==='bye'
+    ? pair.entry_a||pair.entry_b
+    : pair.match_id?resultMap.get(pair.match_id)||null:null;
   const nextNumber=previous.round_number+1;
   let next=orderedRounds.find(x=>x.round_number===nextNumber);
   if(!next) {
@@ -471,31 +469,19 @@ export async function advanceEliminationRoundIncrementally(stageId:string,source
     if(error) throw new Error(explainDbError(error));
     next={id:String(data),round_number:nextNumber,status:'pending'};
   }
-  const {data:existing,error:existingError}=await db.from('round_pairings')
-    .select('pairing_order').eq('round_id',next.id).order('pairing_order',{ascending:true});
-  if(existingError) throw new Error(explainDbError(existingError));
-  const existingOrders=new Set((existing||[]).map(x=>Number(x.pairing_order)));
-  const ready:{entry_a:string;entry_b:string;pairing_status:'paired'}[]=[];
+  let created=0;
   for(let i=0;i<source.length;i+=2) {
     const left=winnerFor(source[i]);
     const right=source[i+1]?winnerFor(source[i+1]):null;
-    const order=Math.floor(i/2)+1;
     if(!left||!right) continue;
-    if(!existingOrders.has(order)) ready.push({entry_a:left,entry_b:right,pairing_status:'paired'});
-  }
-  for(const pairing of ready) {
-    const {error}=await db.rpc('publish_round_pairings',{p_round_id:next.id,p_pairings:[pairing]});
+    const pairingOrder=Math.floor(i/2)+1;
+    const {error}=await db.rpc('publish_elimination_pairing_incrementally',{
+      p_round_id:next.id,p_entry_a:left,p_entry_b:right,p_pairing_order:pairingOrder,
+    });
     if(error) throw new Error(explainDbError(error));
+    created++;
   }
-  const byeReady=source.length%2===1?winnerFor(source[source.length-1]):null;
-  if(byeReady) {
-    const order=Math.ceil(source.length/2);
-    if(!existingOrders.has(order)) {
-      const {error}=await db.rpc('publish_round_pairings',{p_round_id:next.id,p_pairings:[{entry_a:byeReady,entry_b:null,pairing_status:'bye'}]});
-      if(error) throw new Error(explainDbError(error));
-    }
-  }
-  return {roundId:next.id,created:ready.length};
+  return {roundId:next.id,created};
 }
 
 export async function reportMatchResult(matchId:string,winnerEntryId:string|null,scoreA:number,scoreB:number,note:string) {
