@@ -230,7 +230,7 @@ export function Tournaments() {
     if(!window.confirm(`確認讓「${winner}」獲勝並晉級？`))return;
     setBusy(true);setError('');setNotice('');
     try{
-      const {error:rpcError}=await getDb().rpc('organizer_set_match_winner',{p_match_id:pair.match_id,p_winner_entry_id:winnerEntryId,p_reason:null});
+      const {error:rpcError}=await getDb().rpc('organizer_set_match_winner',{p_match_id:pair.match_id,p_winner_entry_id:winnerEntryId,p_reason:'主辦方指定晉級'});
       if(rpcError)throw new Error(explainDbError(rpcError));
       await refreshDetail(selected);setNotice('主辦方已確認勝者，賽果正式保存。');
     }catch(e){setError(e instanceof Error?e.message:'指定晉級選手失敗。');}
