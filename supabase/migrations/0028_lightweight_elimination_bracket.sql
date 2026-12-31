@@ -79,7 +79,7 @@ create or replace function public.publish_elimination_bracket_pairings(
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_tournament_id uuid;
   v_organizer_id uuid;
@@ -114,6 +114,6 @@ begin
   update public.tournament_rounds set status='pairings_published' where id=p_round_id;
   return v_count;
 end;
-$;
+$$;
 grant execute on function public.publish_elimination_bracket_pairings(uuid,jsonb) to authenticated;
 commit;
