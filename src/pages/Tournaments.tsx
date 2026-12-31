@@ -233,6 +233,18 @@ export function Tournaments() {
       if(rpcError)throw new Error(explainDbError(rpcError));
       if(!rpcData)throw new Error('資料庫沒有回傳晉級結果，請確認 organizer_set_match_winner RPC 是否已部署。');
       await refreshDetail(selected);
+      const currentRound=rounds.find(round=>round.id===pair.round_id);
+      const currentStage=currentRound?.stage_id;
+      if(currentStage){
+        const {data:roundState,error:roundStateError}=await getDb().from('tournament_rounds').select('status,round_number').eq('id',pair.round_id).single();
+        if(roundStateError)throw new Error(explainDbError(roundStateError));
+        const activeCount=bundle.entries.filter(entry=>entry.participation_status==='active').length;
+        const totalRounds=Math.max(1,Math.ceil(Math.log2(Math.max(2,activeCount))));
+        if(roundState?.status==='completed'&&Number(roundState.round_number)<totalRounds){
+          await createNextRound(selected,currentStage);
+          await refreshDetail(selected);
+        }
+      }
       setNotice('已保存晉級結果：'+winner);
     }catch(e){
       const message=e instanceof Error?e.message:'指定晉級選手失敗。';
