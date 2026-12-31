@@ -203,7 +203,7 @@ export function Tournaments() {
     const targetTeamVersionId=teamVersionId||myEntry?.team_version_id||'';
     if(!user||!selected||!targetTeamVersionId)return;
     setBusy(true);setError('');setNotice('');
-    try{if(myEntry&&tournamentStatusLabel!=='報名中') await updateTournamentEntryTeam(selected,user.id,targetTeamVersionId); else await registerForTournament(selected,user.id,targetTeamVersionId);await refreshDetail(selected);setNotice(myEntry?'報名隊伍已更新，新的隊伍快照已保存。':'報名成功，隊伍快照已提交。');}
+    try{if(myEntry&&tournamentStatusLabel!=='報名中') await updateTournamentEntryTeam(selected,targetTeamVersionId); else await registerForTournament(selected,user.id,targetTeamVersionId);await refreshDetail(selected);setNotice(myEntry?'報名隊伍已更新，新的隊伍快照已保存。':'報名成功，隊伍快照已提交。');}
     catch(e){setError(e instanceof Error?e.message:'報名失敗。');}
     finally{setBusy(false);}
   }
