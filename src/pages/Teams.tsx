@@ -211,17 +211,17 @@ export function Teams() {
   setExportBusy(true);setError('');
   try{
    // Render at 2x pixel density for crisp text and stat bars in Discord.
-   const scale=3;
-   const width=exportLayout==='landscape'?1600:1000;
-   const height=exportLayout==='landscape'?1900:2400;
+   const scale=2;
+   const width=exportLayout==='landscape'?1200:1000;
+   const height=exportLayout==='landscape'?1500:2200;
    const cols=exportLayout==='landscape'?3:2,rows=3;
    const canvas=document.createElement('canvas');canvas.width=width*scale;canvas.height=height*scale;
    const ctx=canvas.getContext('2d');if(!ctx)throw new Error('無法建立圖片畫布。');
    ctx.scale(scale,scale);
    ctx.fillStyle='#071326';ctx.fillRect(0,0,width,height);
    const pad=42,gap=22,headerH=112,cardW=(width-pad*2-gap*(cols-1))/cols,cardH=(height-pad*2-headerH-gap*(rows-1))/rows;
-   ctx.fillStyle='#f3f7ff';ctx.font='700 42px system-ui';ctx.fillText(name.trim()||'我的隊伍',pad,pad+38);
-   ctx.fillStyle='#8fa8ca';ctx.font='20px system-ui';ctx.fillText('POKÉMON BATTLE PLATFORM · '+catalog.metadata.regulation+' · '+new Date().toLocaleDateString('zh-TW'),pad,pad+72);
+   ctx.fillStyle='#f3f7ff';ctx.font='700 38px system-ui';ctx.fillText(name.trim()||'我的隊伍',pad,pad+38);
+   ctx.fillStyle='#8fa8ca';ctx.font='18px system-ui';ctx.fillText('POKÉMON BATTLE PLATFORM · '+catalog.metadata.regulation+' · '+new Date().toLocaleDateString('zh-TW'),pad,pad+72);
    const loadSprite=(url:string)=>new Promise<HTMLImageElement|null>(resolve=>{const img=new Image();img.crossOrigin='anonymous';img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src=url;});
    for(let i=0;i<6;i++){
     const p=sets[i],col=i%cols,row=Math.floor(i/cols),x=pad+col*(cardW+gap),y=pad+headerH+row*(cardH+gap);
@@ -230,12 +230,12 @@ export function Teams() {
     const mega=catalog.mega_stones.find(m=>m.item_slug===p.item&&m.species_name_en===p.species);
     const display=mega?(catalog.forms.find(f=>f.source_slug===mega.mega_form_slug)||form):form;
     if(display?.sprite_url){const img=await loadSprite(display.sprite_url);if(img)ctx.drawImage(img,x+16,y+16,96,96);}
-    ctx.fillStyle='#f5f8ff';ctx.font='700 27px system-ui';ctx.fillText((p.nickname||display?.form_name_zh_tw||'空欄').slice(0,18),x+102,y+42);
-    ctx.fillStyle='#9db4d5';ctx.font='16px system-ui';ctx.fillText(display?.species_name_en||'EMPTY',x+102,y+65);
+    ctx.fillStyle='#f5f8ff';ctx.font='700 24px system-ui';ctx.fillText((p.nickname||display?.form_name_zh_tw||'空欄').slice(0,18),x+102,y+42);
+    ctx.fillStyle='#9db4d5';ctx.font='18px system-ui';ctx.fillText(display?.species_name_en||'EMPTY',x+102,y+65);
     let typeX=x+102;
-    for(const t of [display?.type_1,display?.type_2].filter(Boolean) as string[]){ctx.fillStyle=typeColors[t]||'#64748b';ctx.beginPath();ctx.roundRect(typeX,y+76,58,22,8);ctx.fill();ctx.fillStyle='#fff';ctx.font='14px system-ui';ctx.fillText(typeLabel(t),typeX+10,y+91);typeX+=64;}
+    for(const t of [display?.type_1,display?.type_2].filter(Boolean) as string[]){ctx.fillStyle=typeColors[t]||'#64748b';ctx.beginPath();ctx.roundRect(typeX,y+76,58,22,8);ctx.fill();ctx.fillStyle='#fff';ctx.font='16px system-ui';ctx.fillText(typeLabel(t),typeX+10,y+91);typeX+=64;}
     const ability=catalog.abilities.find(a=>a.slug===p.ability),item=catalog.items.find(a=>a.slug===p.item);
-    ctx.fillStyle='#b9c9e2';ctx.font='17px system-ui';ctx.fillText('特性  '+(ability?.name_zh_tw||'—'),x+16,y+119);
+    ctx.fillStyle='#b9c9e2';ctx.font='20px system-ui';ctx.fillText('特性  '+(ability?.name_zh_tw||'—'),x+16,y+119);
     ctx.fillText('道具  '+(item?.name_zh_tw||'無'),x+16,y+142);
     const nature=catalog.natures.find(a=>a.slug===p.nature);
     ctx.fillText('性格  '+(nature?.name_zh_tw||'—'),x+16,y+165);
@@ -248,16 +248,16 @@ export function Teams() {
      // In hidden-SP mode, show only the species base stat and scale the bar from it.
      // Never render the post-investment calculated value in this mode.
      const barValue=hideSp?base:value;
-     ctx.fillStyle='#9db4d5';ctx.font='12px system-ui';ctx.fillText(st.label+' '+base,x+16,yy+11);
+     ctx.fillStyle='#9db4d5';ctx.font='18px system-ui';ctx.fillText(st.label+' '+base,x+16,yy+16);
      ctx.fillStyle='#243b5c';ctx.beginPath();ctx.roundRect(x+100,yy,barW-158,12,6);ctx.fill();
      ctx.fillStyle=['#32c77a','#e59b42','#4b9ee8','#d96caa','#8a79dc','#38c6d8'][j];ctx.beginPath();ctx.roundRect(x+100,yy,Math.max(2,(barW-158)*Math.min(1,barValue/255)),9,5);ctx.fill();
-     if(!hideSp){ctx.fillStyle='#eaf1ff';ctx.textAlign='right';ctx.fillText(String(value),x+cardW-16,yy+11);ctx.textAlign='left';ctx.fillStyle='#8399b8';ctx.fillText('SP '+pt,x+100,yy+27);}
+     if(!hideSp){ctx.fillStyle='#eaf1ff';ctx.textAlign='right';ctx.fillText(String(value),x+cardW-16,yy+16);ctx.textAlign='left';ctx.fillStyle='#8399b8';ctx.fillText('SP '+pt,x+100,yy+27);}
     });
     const moveY=barY+stats.length*31+(hideSp?12:24);
     p.moves.filter(Boolean).forEach((m,j)=>{
      const move=catalog.moves.find(v=>v.slug===m),yy=moveY+j*34;
      ctx.fillStyle=typeColors[move?.type||'']||'#526783';ctx.beginPath();ctx.roundRect(x+16,yy,cardW-32,22,7);ctx.fill();
-     ctx.fillStyle='#fff';ctx.font='12px system-ui';ctx.fillText((move?.name_zh_tw||m)+' · '+moveCategoryLabel(move?.category||'status'),x+25,yy+15);
+     ctx.fillStyle='#fff';ctx.font='12px system-ui';ctx.font='18px system-ui';ctx.fillText((move?.name_zh_tw||m)+' · '+moveCategoryLabel(move?.category||'status'),x+25,yy+17);
     });
    }
    const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('圖片產生失敗。')),'image/png'));
