@@ -104,7 +104,7 @@ export function Teams() {
  const [exportMode,setExportMode]=useState<'image'|'text'>('image');
  const [exportLayout,setExportLayout]=useState<'portrait'|'landscape'>('landscape');
  const [hideSp,setHideSp]=useState(false);
- const [exportBusy,setExportBusy]=useState(false);
+ const [exportBusy,setExportBusy]=useState(false);\n const [exportPreviewUrl,setExportPreviewUrl]=useState('');
 
 
  const current=useMemo(()=>items.find(x=>x.team.id===selectedId),[items,selectedId]);
@@ -210,7 +210,7 @@ export function Teams() {
   setExportBusy(true);setError('');
   try{
    const width=exportLayout==='landscape'?1600:1000;
-   const height=exportLayout==='landscape'?1350:1500;
+   const height=exportLayout==='landscape'?1900:2400;
    const cols=exportLayout==='landscape'?3:2,rows=3;
    const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
    const ctx=canvas.getContext('2d');if(!ctx)throw new Error('無法建立圖片畫布。');
@@ -253,10 +253,12 @@ export function Teams() {
     });
    }
    const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('圖片產生失敗。')),'image/png'));
+   const url=URL.createObjectURL(blob);
+   setExportPreviewUrl(old=>{if(old)URL.revokeObjectURL(old);return url;});
    const file=new File([blob],(name.trim()||'pokemon-team')+'.png',{type:'image/png'});
    if(navigator.share&&navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:name, text:'寶可夢隊伍配置'});}
-   else{const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=file.name;a.click();URL.revokeObjectURL(url);}
-   setNotice('隊伍圖片已產生。');
+   else{const a=document.createElement('a');a.href=url;a.download=file.name;a.click();}
+   setNotice('已依目前編輯器中的六格隊伍資料產生圖片預覽。');
   }catch(e){setError(e instanceof Error?e.message:'匯出圖片失敗。');}
   finally{setExportBusy(false);}
  }
@@ -576,7 +578,7 @@ export function Teams() {
    <div className="flex flex-wrap items-start justify-between gap-3">
     <div><p className="text-xs tracking-widest text-cyan-300">REGULATION {catalog.metadata.regulation} · {catalog.metadata.data_version}</p><h1 className="mt-1 text-xl font-bold text-white">隊伍編輯器</h1></div>
     <button onClick={()=>setShowImport(x=>!x)} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm text-slate-300 hover:border-cyan-300"><Upload size={15}/> 隊伍匯入</button>
-    <button type="button" onClick={()=>{setShowExport(true);setExportMode('image');}} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm text-slate-300 hover:border-cyan-300"><Share2 size={15}/> 匯出隊伍</button>
+    <button type="button" onClick={()=>{setExportPreviewUrl('');setShowExport(true);setExportMode('image');}} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm text-slate-300 hover:border-cyan-300"><Share2 size={15}/> 匯出隊伍</button>
    </div>
    {showImport&&<div className="mt-4 space-y-4 rounded-xl border border-cyan-300/30 bg-slate-950 p-4">
     <div><h3 className="text-sm font-bold text-cyan-200">圖片辨識（免費 OCR）</h3><p className="mb-2 mt-1 text-xs text-slate-400">支援 Champions、Showdown、Pikalytics 等隊伍截圖。圖片會在你的瀏覽器本機辨識，不會呼叫付費 AI API。免費本機辨識：將 Champions 雙欄三列隊伍畫面切成六格，逐格放大後使用 Tesseract OCR 讀取中英文文字，再比對網站資料庫中的寶可夢、道具、特性及招式。不使用付費 API；其他版型可能需要調整裁切範圍。</p><div className="flex flex-wrap items-center gap-2"><label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-200 hover:border-cyan-300"><ImagePlus size={15}/> 選擇隊伍截圖<input type="file" accept="image/*" className="hidden" onChange={e=>{setImageFile(e.target.files?.[0]||null);setOcrText('');}}/></label><span className="min-w-0 truncate text-xs text-slate-400">{imageFile?.name||'尚未選擇圖片'}</span><button type="button" disabled={!imageFile||ocrBusy} onClick={handleImageOcr} className="inline-flex items-center gap-2 rounded-lg bg-cyan-300 px-3 py-2 text-sm font-bold text-slate-950 disabled:opacity-40"><ScanSearch size={15}/>{ocrBusy?`辨識中 ${ocrProgress}%`:'開始辨識'}</button></div>{ocrText&&<><label className="mt-3 block text-xs text-slate-400">OCR 辨識文字（可手動修正）<textarea value={ocrText} onChange={e=>setOcrText(e.target.value)} rows={6} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-3 font-mono text-xs text-white"/></label><div className="mt-2 flex justify-end"><button type="button" onClick={importOcrRecognized} className="rounded-lg bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950">從文字辨識寶可夢</button></div></>}{ocrPreview&&<div className="mt-3 rounded-lg border border-cyan-300/20 bg-slate-900 p-3"><p className="text-xs font-bold text-cyan-200">匯入預覽 · {ocrPreview.filter(p=>p.species).length}/6</p><div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">{ocrPreview.map((p,i)=>{const f=catalog.forms.find(x=>x.source_slug===p.form);return <div key={i} className="rounded-md border border-white/10 bg-slate-950 p-2 text-xs"><span className="text-slate-500">位置 {i+1}</span><strong className="mt-1 block text-white">{f?.form_name_zh_tw||'空欄'}</strong><span className="text-slate-400">{p.species}</span>{p.ability&&<span className="mt-1 block text-cyan-200">特性：{catalog.abilities.find(x=>x.slug===p.ability)?.name_zh_tw||p.ability}</span>}{p.item&&<span className="block text-amber-200">道具：{catalog.items.find(x=>x.slug===p.item)?.name_zh_tw||p.item}</span>}{p.moves.filter(Boolean).map(m=><span key={m} className="block text-slate-300">招式：{catalog.moves.find(x=>x.slug===m)?.name_zh_tw||m}</span>)}</div>;})}</div><div className="mt-3 flex justify-end gap-2"><button type="button" onClick={()=>setOcrPreview(null)} className="rounded-lg px-3 py-2 text-xs text-slate-400">取消預覽</button><button type="button" onClick={confirmOcrImport} className="rounded-lg bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950">確認匯入隊伍</button></div></div>}</div>
@@ -673,8 +675,10 @@ export function Teams() {
      <p className="text-sm text-slate-300">將整隊六隻寶可夢排成一張圖片，可下載或使用手機分享功能。</p>
      <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={()=>setExportLayout('portrait')} className={'rounded-full border px-4 py-2 text-sm font-bold '+(exportLayout==='portrait'?'border-rose-400 bg-rose-500 text-white':'border-white/15 text-slate-300')}>直式 2×3</button><button type="button" onClick={()=>setExportLayout('landscape')} className={'rounded-full border px-4 py-2 text-sm font-bold '+(exportLayout==='landscape'?'border-rose-400 bg-rose-500 text-white':'border-white/15 text-slate-300')}>橫式 3×2</button></div>
      <label className="mt-4 flex items-center gap-3 text-sm text-slate-200"><input type="checkbox" checked={hideSp} onChange={e=>setHideSp(e.target.checked)} className="h-5 w-5 accent-cyan-300"/> 隱藏 SP 分配</label>
-     <p className="mt-2 text-xs leading-5 text-slate-400">圖片會顯示寶可夢、屬性、能力值、特性、持有道具及招式。隱藏 SP 後仍保留能力值，方便對手反推分配。</p>
-     <button type="button" disabled={filled===0||exportBusy} onClick={exportTeamImage} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-rose-500 px-4 py-3 font-bold text-white disabled:opacity-40"><Share2 size={18}/>{exportBusy?'正在產生圖片…':'分享／下載圖片'}</button>
+     <p className="mt-2 text-xs leading-5 text-slate-400">匯出內容直接讀取目前選取隊伍的六個編輯欄位：寶可夢圖像、雙屬性、特性、道具、性格、六項 SP／能力值，以及四個招式。尚未填滿的欄位會標示空位。</p>
+     <div className="mt-3 rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-300">目前隊伍：<strong className="text-cyan-200">{name||'未命名隊伍'}</strong> · 已設定 {filled}/6 隻{selectedId?' · 已載入保存隊伍':' · 尚未保存'}</div>
+     {exportPreviewUrl&&<div className="mt-4 overflow-hidden rounded-xl border border-cyan-300/20 bg-slate-950 p-2"><p className="mb-2 text-xs font-bold text-cyan-200">圖片預覽</p><img src={exportPreviewUrl} alt="目前隊伍匯出預覽" className="mx-auto block max-h-[52vh] w-full rounded-lg object-contain"/></div>}
+     <button type="button" disabled={filled===0||exportBusy} onClick={exportTeamImage} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-rose-500 px-4 py-3 font-bold text-white disabled:opacity-40"><Share2 size={18}/>{exportBusy?'正在產生圖片…':exportPreviewUrl?'重新產生並分享／下載':'產生隊伍預覽並分享／下載'}</button>
     </div>:<div className="min-h-0 overflow-y-auto p-4"><p className="mb-3 text-sm text-slate-300">匯出可複製的文字配置，包含寶可夢、特性、道具、性格、SP 與招式。</p><textarea readOnly value={buildTeamText()} rows={12} className="w-full rounded-xl border border-white/10 bg-slate-950 p-3 text-sm text-white"/><button type="button" onClick={()=>{void navigator.clipboard.writeText(buildTeamText()).then(()=>setNotice('隊伍文字已複製。')).catch(()=>setError('複製失敗，請長按文字自行複製。'));}} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-300 px-4 py-3 font-bold text-slate-950"><Copy size={18}/> 複製文字</button></div>}
    </section>
   </div>}
