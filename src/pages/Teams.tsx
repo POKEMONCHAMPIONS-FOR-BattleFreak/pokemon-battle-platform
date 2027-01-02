@@ -214,7 +214,7 @@ export function Teams() {
    const scale=2;
    const width=exportLayout==='landscape'?1200:1000;
    const height=exportLayout==='landscape'?1500:2200;
-   const cols=exportLayout==='landscape'?3:2,rows=3;
+   const cols=exportLayout==='landscape'?3:2,rows=exportLayout==='landscape'?2:3;
    const canvas=document.createElement('canvas');canvas.width=width*scale;canvas.height=height*scale;
    const ctx=canvas.getContext('2d');if(!ctx)throw new Error('無法建立圖片畫布。');
    ctx.scale(scale,scale);
