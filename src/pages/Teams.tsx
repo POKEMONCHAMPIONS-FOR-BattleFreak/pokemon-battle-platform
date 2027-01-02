@@ -210,11 +210,14 @@ export function Teams() {
  async function exportTeamImage() {
   setExportBusy(true);setError('');
   try{
+   // Render at 2x pixel density for crisp text and stat bars in Discord.
+   const scale=2;
    const width=exportLayout==='landscape'?1600:1000;
    const height=exportLayout==='landscape'?1900:2400;
    const cols=exportLayout==='landscape'?3:2,rows=3;
-   const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+   const canvas=document.createElement('canvas');canvas.width=width*scale;canvas.height=height*scale;
    const ctx=canvas.getContext('2d');if(!ctx)throw new Error('無法建立圖片畫布。');
+   ctx.scale(scale,scale);
    ctx.fillStyle='#071326';ctx.fillRect(0,0,width,height);
    const pad=42,gap=22,headerH=112,cardW=(width-pad*2-gap*(cols-1))/cols,cardH=(height-pad*2-headerH-gap*(rows-1))/rows;
    ctx.fillStyle='#f3f7ff';ctx.font='700 34px system-ui';ctx.fillText(name.trim()||'我的隊伍',pad,pad+38);
@@ -688,7 +691,7 @@ export function Teams() {
      </div>
      <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={()=>setExportLayout('portrait')} className={'rounded-full border px-4 py-2 text-sm font-bold '+(exportLayout==='portrait'?'border-rose-400 bg-rose-500 text-white':'border-white/15 text-slate-300')}>直式 2×3</button><button type="button" onClick={()=>setExportLayout('landscape')} className={'rounded-full border px-4 py-2 text-sm font-bold '+(exportLayout==='landscape'?'border-rose-400 bg-rose-500 text-white':'border-white/15 text-slate-300')}>橫式 3×2</button></div>
      <label className="mt-4 flex items-center gap-3 text-sm text-slate-200"><input type="checkbox" checked={hideSp} onChange={e=>setHideSp(e.target.checked)} className="h-5 w-5 accent-cyan-300"/> 隱藏 SP 分配</label>
-     <p className="mt-2 text-xs leading-5 text-slate-400">匯出內容直接讀取目前選取隊伍的六個編輯欄位：寶可夢圖像、雙屬性、特性、道具、性格、六項 SP／能力值，以及四個招式。尚未填滿的欄位會標示空位。</p>
+     <p className="mt-2 text-xs leading-5 text-slate-400">匯出內容直接讀取目前選取隊伍的六個編輯欄位。PNG 以 2 倍解析度輸出（橫式 3200×3800、直式 2000×4800），文字與能力條更清晰。上傳 Discord 建議直接附加下載的 PNG 原檔，避免截圖或轉存壓縮。</p>
      <div className="mt-3 rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-300">目前隊伍：<strong className="text-cyan-200">{name||'未命名隊伍'}</strong> · 已設定 {filled}/6 隻{selectedId?' · 已載入保存隊伍':' · 尚未保存'}</div>
      {exportPreviewUrl&&<div className="mt-4 overflow-hidden rounded-xl border border-cyan-300/20 bg-slate-950 p-2"><p className="mb-2 text-xs font-bold text-cyan-200">圖片預覽</p><img src={exportPreviewUrl} alt="目前隊伍匯出預覽" className="mx-auto block max-h-[52vh] w-full rounded-lg object-contain"/></div>}
      <button type="button" disabled={filled===0||exportBusy} onClick={exportTeamImage} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-rose-500 px-4 py-3 font-bold text-white disabled:opacity-40"><Share2 size={18}/>{exportBusy?'正在產生圖片…':exportPreviewUrl?'重新產生並分享／下載':'產生隊伍預覽並分享／下載'}</button>
