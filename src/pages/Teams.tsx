@@ -673,6 +673,14 @@ export function Teams() {
     <div className="flex gap-2 border-b border-white/10 p-3"><button type="button" onClick={()=>setExportMode('text')} className={'flex-1 rounded-xl border px-4 py-3 font-bold '+(exportMode==='text'?'border-cyan-300 bg-cyan-300 text-slate-950':'border-white/15 text-slate-300')}>文字</button><button type="button" onClick={()=>setExportMode('image')} className={'flex-1 rounded-xl border px-4 py-3 font-bold '+(exportMode==='image'?'border-rose-400 bg-rose-500 text-white':'border-white/15 text-slate-300')}>圖片</button></div>
     {exportMode==='image'?<div className="min-h-0 overflow-y-auto p-4">
      <p className="text-sm text-slate-300">將整隊六隻寶可夢排成一張圖片，可下載或使用手機分享功能。</p>
+     <div className="mt-3 rounded-xl border border-cyan-300/20 bg-slate-950/70 p-3">
+      <label className="mb-2 block text-xs font-bold text-cyan-200">選擇要匯出的已保存隊伍</label>
+      <select value={selectedId||''} onChange={e=>{const item=items.find(x=>x.team.id===e.target.value);if(item){selectTeam(item);setExportPreviewUrl('');}}} className="w-full rounded-lg border border-white/15 bg-[#10213d] px-3 py-3 text-sm text-white outline-none focus:border-cyan-300">
+       <option value="">目前編輯中的隊伍（尚未選擇已保存隊伍）</option>
+       {items.map(item=><option key={item.team.id} value={item.team.id}>{item.team.name} · v{item.latest?.version??0} · {((item.latest?.team_data?.pokemon)||[]).filter(p=>p.species).length}/6</option>)}
+      </select>
+      <p className="mt-2 text-[11px] leading-5 text-slate-400">選擇後會直接載入該隊伍最新保存版本，圖片與文字匯出都會使用這份資料。</p>
+     </div>
      <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={()=>setExportLayout('portrait')} className={'rounded-full border px-4 py-2 text-sm font-bold '+(exportLayout==='portrait'?'border-rose-400 bg-rose-500 text-white':'border-white/15 text-slate-300')}>直式 2×3</button><button type="button" onClick={()=>setExportLayout('landscape')} className={'rounded-full border px-4 py-2 text-sm font-bold '+(exportLayout==='landscape'?'border-rose-400 bg-rose-500 text-white':'border-white/15 text-slate-300')}>橫式 3×2</button></div>
      <label className="mt-4 flex items-center gap-3 text-sm text-slate-200"><input type="checkbox" checked={hideSp} onChange={e=>setHideSp(e.target.checked)} className="h-5 w-5 accent-cyan-300"/> 隱藏 SP 分配</label>
      <p className="mt-2 text-xs leading-5 text-slate-400">匯出內容直接讀取目前選取隊伍的六個編輯欄位：寶可夢圖像、雙屬性、特性、道具、性格、六項 SP／能力值，以及四個招式。尚未填滿的欄位會標示空位。</p>
