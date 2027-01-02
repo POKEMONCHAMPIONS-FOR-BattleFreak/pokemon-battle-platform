@@ -242,11 +242,13 @@ export function Teams() {
      const nat=catalog.natures.find(n=>n.slug===p.nature) as (CatalogEntry & {stat_up?:string;stat_down?:string})|undefined;
      const mult=nat?.stat_up===st.key?1.1:nat?.stat_down===st.key?0.9:1;
      const value=st.key==='hp'?base+pt+75:Math.floor((base+pt+20)*mult);
-     ctx.fillStyle='#9db4d5';ctx.font='12px system-ui';ctx.fillText(st.label,x+16,yy+11);
-     ctx.fillStyle='#243b5c';ctx.beginPath();ctx.roundRect(x+58,yy,barW-116,9,5);ctx.fill();
-     ctx.fillStyle=['#32c77a','#e59b42','#4b9ee8','#d96caa','#8a79dc','#38c6d8'][j];ctx.beginPath();ctx.roundRect(x+58,yy,Math.max(2,(barW-116)*Math.min(1,value/255)),9,5);ctx.fill();
-     ctx.fillStyle='#eaf1ff';ctx.textAlign='right';ctx.fillText(String(value),x+cardW-16,yy+11);ctx.textAlign='left';
-     if(!hideSp){ctx.fillStyle='#8399b8';ctx.fillText('SP '+pt,x+58,yy+22);}
+     // In hidden-SP mode, show only the species base stat and scale the bar from it.
+     // Never render the post-investment calculated value in this mode.
+     const barValue=hideSp?base:value;
+     ctx.fillStyle='#9db4d5';ctx.font='12px system-ui';ctx.fillText(st.label+' '+base,x+16,yy+11);
+     ctx.fillStyle='#243b5c';ctx.beginPath();ctx.roundRect(x+82,yy,barW-140,9,5);ctx.fill();
+     ctx.fillStyle=['#32c77a','#e59b42','#4b9ee8','#d96caa','#8a79dc','#38c6d8'][j];ctx.beginPath();ctx.roundRect(x+82,yy,Math.max(2,(barW-140)*Math.min(1,barValue/255)),9,5);ctx.fill();
+     if(!hideSp){ctx.fillStyle='#eaf1ff';ctx.textAlign='right';ctx.fillText(String(value),x+cardW-16,yy+11);ctx.textAlign='left';ctx.fillStyle='#8399b8';ctx.fillText('SP '+pt,x+82,yy+22);}
     });
     const moveY=barY+stats.length*25+(hideSp?12:24);
     p.moves.filter(Boolean).forEach((m,j)=>{
