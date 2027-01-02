@@ -18,7 +18,7 @@ const catalog=rawCatalog as unknown as Catalog;
 const megaStoneSlugs=new Set(catalog.mega_stones.map(x=>x.item_slug));
 const megaFormSlugs=new Set(catalog.mega_stones.map(x=>x.mega_form_slug));
 // Mega forms are searchable independently even when they are not in the normal M-D roster.
-const rosterForms=catalog.forms.filter(f=>(f.team_selectable||megaFormSlugs.has(f.source_slug))&&!((f.national_dex===671&&f.source_slug!=='florges')||(f.national_dex===869&&f.source_slug!=='alcremie')||(f.national_dex===931&&f.source_slug!=='squawkabilly')));
+const rosterForms=catalog.forms.filter(f=>f.team_selectable||megaFormSlugs.has(f.source_slug));
 const abilityFilterOptions=[...new Set(rosterForms.flatMap(f=>f.ability_slugs))].map(slug=>catalog.abilities.find(a=>a.slug===slug)).filter((x):x is CatalogEntry=>Boolean(x)).sort((a,b)=>a.name_zh_tw.localeCompare(b.name_zh_tw,'zh-Hant'));
 const typeLabels:Record<string,string>={normal:'一般',fire:'火',water:'水',electric:'電',grass:'草',ice:'冰',fighting:'格鬥',poison:'毒',ground:'地面',flying:'飛行',psychic:'超能力',bug:'蟲',rock:'岩石',ghost:'幽靈',dragon:'龍',dark:'惡',steel:'鋼',fairy:'妖精'};
 const typeColors:Record<string,string>=Object.fromEntries(Object.keys(typeLabels).map(key=>[key,teraTypeColor(key)]));
