@@ -210,14 +210,14 @@ export function Teams() {
   setExportBusy(true);setError('');
   try{
    const width=exportLayout==='landscape'?1600:1000;
-   const height=exportLayout==='landscape'?1000:1500;
+   const height=exportLayout==='landscape'?1350:1500;
    const cols=exportLayout==='landscape'?3:2,rows=3;
    const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
    const ctx=canvas.getContext('2d');if(!ctx)throw new Error('無法建立圖片畫布。');
    ctx.fillStyle='#071326';ctx.fillRect(0,0,width,height);
    const pad=42,gap=22,headerH=112,cardW=(width-pad*2-gap*(cols-1))/cols,cardH=(height-pad*2-headerH-gap*(rows-1))/rows;
    ctx.fillStyle='#f3f7ff';ctx.font='700 34px system-ui';ctx.fillText(name.trim()||'我的隊伍',pad,pad+38);
-   ctx.fillStyle='#8fa8ca';ctx.font='16px system-ui';ctx.fillText('POKEOMNI · '+catalog.metadata.regulation+' · '+new Date().toLocaleDateString('zh-TW'),pad,pad+72);
+   ctx.fillStyle='#8fa8ca';ctx.font='16px system-ui';ctx.fillText('POKÉMON BATTLE PLATFORM · '+catalog.metadata.regulation+' · '+new Date().toLocaleDateString('zh-TW'),pad,pad+72);
    const loadSprite=(url:string)=>new Promise<HTMLImageElement|null>(resolve=>{const img=new Image();img.crossOrigin='anonymous';img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src=url;});
    for(let i=0;i<6;i++){
     const p=sets[i],col=i%cols,row=Math.floor(i/cols),x=pad+col*(cardW+gap),y=pad+headerH+row*(cardH+gap);
@@ -237,7 +237,7 @@ export function Teams() {
     stats.forEach((st,j)=>{
      const yy=barY+j*25,base=display?.base_stats[st.key]||0,pt=p.statPoints[st.key]||0;
      const nat=catalog.natures.find(n=>n.slug===p.nature) as (CatalogEntry & {stat_up?:string;stat_down?:string})|undefined;
-     const mult=nat?.stat_up===st.key?1.1:nat?.stat_down===st.key?.9:1;
+     const mult=nat?.stat_up===st.key?1.1:nat?.stat_down===st.key?0.9:1;
      const value=st.key==='hp'?base+pt+75:Math.floor((base+pt+20)*mult);
      ctx.fillStyle='#9db4d5';ctx.font='12px system-ui';ctx.fillText(st.label,x+16,yy+11);
      ctx.fillStyle='#243b5c';ctx.beginPath();ctx.roundRect(x+58,yy,barW-116,9,5);ctx.fill();
