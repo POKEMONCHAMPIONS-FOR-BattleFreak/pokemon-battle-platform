@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Save, Trash2, Upload, ImagePlus, ScanSearch, Download, Share2, Copy, X } from 'lucide-react';
+import { Plus, Save, Trash2, Upload, ImagePlus, ScanSearch, Share2, Copy, X } from 'lucide-react';
 import { createWorker } from 'tesseract.js';
 import { useAuth } from '../components/AuthProvider';
 import { emptyPokemonSet, explainDbError, getDb, loadTeams, saveTeam, validateTeam, type PokemonSet, type StatPointKey, type TeamData } from '../lib/db';
