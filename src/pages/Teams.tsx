@@ -233,7 +233,9 @@ export function Teams() {
     const ability=catalog.abilities.find(a=>a.slug===p.ability),item=catalog.items.find(a=>a.slug===p.item);
     ctx.fillStyle='#b9c9e2';ctx.font='13px system-ui';ctx.fillText('特性  '+(ability?.name_zh_tw||'—'),x+16,y+119);
     ctx.fillText('道具  '+(item?.name_zh_tw||'無'),x+16,y+142);
-    const barY=y+170,barW=cardW-32;
+    const nature=catalog.natures.find(a=>a.slug===p.nature);
+    ctx.fillText('性格  '+(nature?.name_zh_tw||'—'),x+16,y+165);
+    const barY=y+193,barW=cardW-32;
     stats.forEach((st,j)=>{
      const yy=barY+j*25,base=display?.base_stats[st.key]||0,pt=p.statPoints[st.key]||0;
      const nat=catalog.natures.find(n=>n.slug===p.nature) as (CatalogEntry & {stat_up?:string;stat_down?:string})|undefined;
