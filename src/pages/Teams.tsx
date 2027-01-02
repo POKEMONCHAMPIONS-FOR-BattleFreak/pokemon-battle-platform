@@ -104,7 +104,8 @@ export function Teams() {
  const [exportMode,setExportMode]=useState<'image'|'text'>('image');
  const [exportLayout,setExportLayout]=useState<'portrait'|'landscape'>('landscape');
  const [hideSp,setHideSp]=useState(false);
- const [exportBusy,setExportBusy]=useState(false);\n const [exportPreviewUrl,setExportPreviewUrl]=useState('');
+ const [exportBusy,setExportBusy]=useState(false);
+ const [exportPreviewUrl,setExportPreviewUrl]=useState('');
 
 
  const current=useMemo(()=>items.find(x=>x.team.id===selectedId),[items,selectedId]);
